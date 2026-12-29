@@ -1,0 +1,3 @@
+LanDrop sample file.
+
+把这份文件拖进 LanDrop 页面，上传完成后会显示 SHA-256 已校验。

@@ -1,0 +1,562 @@
+// LanDrop —— 同一局域网浏览器互传文件（分片上传 + SHA-256 校验）
+//
+// 运行：
+//   chpp run landrop.chpp
+//   chpp cbe landrop.chpp -o landrop.exe
+//   打开 http://localhost:8792
+//
+// 环境变量：
+//   LANDROP_PORT   监听端口，默认 8792
+//   LANDROP_UI     UI 目录，默认 ui
+//   LANDROP_DIR    接收目录，默认 received
+//   LANDROP_NAME   本机显示名，默认 LanDrop
+
+import "server"
+import "json"
+import "fs"
+import "os"
+import "crypto"
+
+const APP_VERSION = "0.2.0"
+const DEFAULT_PORT = 8792
+const MAX_FILE_SIZE = 67108864
+const MAX_CHUNK_SIZE = 262144
+const MAX_CHUNKS = 8192
+
+make STATE = {
+    "files": [],
+    "uploads": json.parse("{}")
+}
+
+fn envText(name, fallback) {
+    make v = os.getenv(name)
+    if len(v) == 0 {
+        return fallback
+    }
+    return v
+}
+
+fn loadPort() {
+    make p = DEFAULT_PORT
+    make t = os.getenv("LANDROP_PORT")
+    if len(t) > 0 {
+        try {
+            p = int(t)
+        } catch (e) {
+            p = DEFAULT_PORT
+        }
+    }
+    return p
+}
+
+make PORT = loadPort()
+make UI_DIR = envText("LANDROP_UI", "ui")
+make DATA_DIR = envText("LANDROP_DIR", "received")
+make DEVICE_NAME = envText("LANDROP_NAME", "LanDrop")
+
+fn indexPath() {
+    return fs.join(DATA_DIR, ".landrop-index.json")
+}
+
+fn partsDir() {
+    return fs.join(DATA_DIR, ".parts")
+}
+
+fn uploadsIndexPath() {
+    return fs.join(DATA_DIR, ".landrop-uploads.json")
+}
+
+fn apiOk(data) {
+    return {
+        "status": 200,
+        "headers": {"Content-Type": "application/json; charset=utf-8"},
+        "body": json.stringify(data)
+    }
+}
+
+fn apiErr(status, message) {
+    return {
+        "status": status,
+        "headers": {"Content-Type": "application/json; charset=utf-8"},
+        "body": json.stringify({"ok": false, "error": message})
+    }
+}
+
+fn parseBody(ctx) {
+    make b = ctx["body"]
+    if b == nil || len(str(b)) == 0 {
+        return nil
+    }
+    try {
+        return json.parse(str(b))
+    } catch (e) {
+        return nil
+    }
+}
+
+fn textField(obj, key) {
+    make v = obj[key]
+    if v == nil {
+        return ""
+    }
+    return str(v)
+}
+
+fn intField(obj, key, fallback) {
+    make v = obj[key]
+    if v == nil {
+        return fallback
+    }
+    try {
+        return int(v)
+    } catch (e) {
+        return fallback
+    }
+}
+
+fn ensureDataDir() {
+    fs.mkdir(DATA_DIR)
+    fs.mkdir(partsDir())
+}
+
+fn loadFiles() {
+    ensureDataDir()
+    make list = []
+    if fs.exists(indexPath()) && !fs.isDir(indexPath()) {
+        try {
+            make parsed = json.parse(fs.read(indexPath()))
+            if parsed["files"] != nil && type(parsed["files"]) == "ARRAY" {
+                list = parsed["files"]
+            }
+        } catch (e) {
+            list = []
+        }
+    }
+    STATE["files"] = list
+}
+
+fn saveFiles() {
+    ensureDataDir()
+    make doc = {"version": 1, "files": STATE["files"]}
+    fs.write(indexPath(), json.pretty(doc) + "\n")
+}
+
+fn saveUploads() {
+    ensureDataDir()
+    make list = []
+    for id in keys(STATE["uploads"]) {
+        make u = STATE["uploads"][id]
+        if u != nil {
+            list.push(u)
+        }
+    }
+    make doc = {"version": 1, "uploads": list}
+    try {
+        fs.write(uploadsIndexPath(), json.stringify(doc))
+    } catch (e) {
+    }
+}
+
+fn loadUploads() {
+    ensureDataDir()
+    if !fs.exists(uploadsIndexPath()) || fs.isDir(uploadsIndexPath()) {
+        return
+    }
+    try {
+        make parsed = json.parse(fs.read(uploadsIndexPath()))
+        if parsed["uploads"] == nil || type(parsed["uploads"]) != "ARRAY" {
+            return
+        }
+        for u in parsed["uploads"] {
+            make id = str(u["id"])
+            make part = fs.join(partsDir(), id + ".part")
+            if len(id) > 0 && fs.exists(part) && !fs.isDir(part) {
+                u["part"] = part
+                try {
+                    u["received_bytes"] = fs.size(part)
+                } catch (e) {
+                }
+                STATE["uploads"][id] = u
+            }
+        }
+    } catch (e) {
+    }
+}
+
+fn sanitizeName(raw) {
+    make base = fs.base(str(raw))
+    make allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+    make out = ""
+    make i = 0
+    while i < len(base) && len(out) < 96 {
+        make ch = base[i]
+        if allowed.contains(ch) {
+            out = out + ch
+        } else {
+            out = out + "_"
+        }
+        i = i + 1
+    }
+    while len(out) > 0 && out[0] == "." {
+        out = out[1:]
+    }
+    if len(out) == 0 {
+        out = "file"
+    }
+    return out
+}
+
+fn storedNameUsed(name) {
+    for f in STATE["files"] {
+        if str(f["stored_name"]) == str(name) {
+            return true
+        }
+    }
+    return false
+}
+
+fn uniqueStoredName(raw) {
+    make base = sanitizeName(raw)
+    make candidate = base
+    make n = 2
+    while storedNameUsed(candidate) || fs.exists(fs.join(DATA_DIR, candidate)) {
+        make ext = fs.ext(base)
+        make stem = base
+        if len(ext) > 0 {
+            stem = base[0:len(base) - len(ext)]
+        }
+        candidate = stem + "-" + str(n) + ext
+        n = n + 1
+    }
+    return candidate
+}
+
+fn findByStored(name) {
+    for f in STATE["files"] {
+        if str(f["stored_name"]) == str(name) {
+            return f
+        }
+    }
+    return nil
+}
+
+fn findUpload(id) {
+    make u = STATE["uploads"][str(id)]
+    return u
+}
+
+fn dropUpload(id) {
+    make u = findUpload(id)
+    if u != nil {
+        make part = str(u["part"])
+        if fs.exists(part) && !fs.isDir(part) {
+            try {
+                fs.remove(part, false)
+            } catch (e) {
+            }
+        }
+    }
+    STATE["uploads"][str(id)] = nil
+    saveUploads()
+}
+
+fn chunkExpected(u, index) {
+    if index < int(u["total_chunks"]) - 1 {
+        return int(u["chunk_size"])
+    }
+    return int(u["size"]) - int(u["chunk_size"]) * (int(u["total_chunks"]) - 1)
+}
+
+fn finalizeUpload(id) {
+    make u = findUpload(id)
+    if u == nil {
+        return "上传会话不存在"
+    }
+    make part = str(u["part"])
+    if !fs.exists(part) || fs.isDir(part) {
+        dropUpload(id)
+        return "分片文件不存在"
+    }
+    make actual = crypto.sha256(fs.read(part)).lower()
+    make expected = str(u["sha256"]).lower()
+    if actual != expected {
+        dropUpload(id)
+        return "SHA-256 校验失败：期望 " + expected + "，实际 " + actual
+    }
+    make dest = fs.join(DATA_DIR, str(u["stored_name"]))
+    if fs.exists(dest) && !fs.isDir(dest) {
+        fs.remove(dest, false)
+    }
+    fs.rename(part, dest)
+    make meta = {
+        "stored_name": str(u["stored_name"]),
+        "name": str(u["name"]),
+        "size": int(u["size"]),
+        "sha256": actual,
+        "uploaded_at": now(),
+        "chunks": int(u["total_chunks"]),
+        "chunk_size": int(u["chunk_size"]),
+        "verified": true
+    }
+    STATE["files"].push(meta)
+    STATE["uploads"][str(id)] = nil
+    saveFiles()
+    saveUploads()
+    return meta
+}
+
+loadFiles()
+loadUploads()
+
+server.getx("/api/health", fn(ctx) {
+    make total = 0
+    for f in STATE["files"] {
+        total = total + int(f["size"])
+    }
+    make active = 0
+    for id in keys(STATE["uploads"]) {
+        if STATE["uploads"][id] != nil {
+            active = active + 1
+        }
+    }
+    return apiOk({
+        "ok": true,
+        "app": "landrop",
+        "version": APP_VERSION,
+        "name": DEVICE_NAME,
+        "port": PORT,
+        "dir": fs.abs(DATA_DIR),
+        "files": len(STATE["files"]),
+        "total_bytes": total,
+        "active_uploads": active,
+        "max_file_size": MAX_FILE_SIZE,
+        "max_chunk_size": MAX_CHUNK_SIZE
+    })
+})
+
+server.postx("/api/upload/init", fn(ctx) {
+    make body = parseBody(ctx)
+    if body == nil {
+        return apiErr(400, "请求体不是合法 JSON")
+    }
+    make name = textField(body, "name").trim()
+    if len(name) == 0 {
+        return apiErr(400, "文件名不能为空")
+    }
+    make size = intField(body, "size", -1)
+    if size < 0 {
+        return apiErr(400, "size 必须是非负整数")
+    }
+    if size > MAX_FILE_SIZE {
+        return apiErr(400, "文件超过 64 MB 上限")
+    }
+    make sha = textField(body, "sha256").trim().lower()
+    if len(sha) != 64 {
+        return apiErr(400, "sha256 必须是 64 位十六进制字符串")
+    }
+    make chunkSize = intField(body, "chunk_size", MAX_CHUNK_SIZE)
+    if chunkSize < 1 || chunkSize > MAX_CHUNK_SIZE {
+        return apiErr(400, "chunk_size 必须在 1 到 262144 之间")
+    }
+    make totalChunks = 1
+    if size > 0 {
+        totalChunks = (size + chunkSize - 1) / chunkSize
+    }
+    if totalChunks > MAX_CHUNKS {
+        return apiErr(400, "分片数量超过上限")
+    }
+    make id = crypto.randomBytes(12)
+    while findUpload(id) != nil {
+        id = crypto.randomBytes(12)
+    }
+    make stored = uniqueStoredName(name)
+    ensureDataDir()
+    make part = fs.join(partsDir(), id + ".part")
+    fs.write(part, "")
+    STATE["uploads"][id] = {
+        "id": id,
+        "name": name,
+        "stored_name": stored,
+        "size": size,
+        "sha256": sha,
+        "chunk_size": chunkSize,
+        "total_chunks": totalChunks,
+        "next_index": 0,
+        "received_bytes": 0,
+        "part": part,
+        "created_at": now()
+    }
+    saveUploads()
+    return apiOk({
+        "ok": true,
+        "id": id,
+        "name": name,
+        "stored_name": stored,
+        "size": size,
+        "chunk_size": chunkSize,
+        "total_chunks": totalChunks
+    })
+})
+
+server.postx("/api/upload/chunk", fn(ctx) {
+    make body = parseBody(ctx)
+    if body == nil {
+        return apiErr(400, "请求体不是合法 JSON")
+    }
+    make id = textField(body, "id")
+    make u = findUpload(id)
+    if u == nil {
+        return apiErr(404, "上传会话不存在或已结束")
+    }
+    make index = intField(body, "index", -1)
+    if index < 0 {
+        return apiErr(400, "index 必须是非负整数")
+    }
+    if index != int(u["next_index"]) {
+        return apiErr(409, "分片顺序错误：期望 index " + str(u["next_index"]) + "，收到 " + str(index))
+    }
+    if index >= int(u["total_chunks"]) {
+        return apiErr(400, "分片 index 超出范围")
+    }
+    make encoded = textField(body, "data")
+    make decoded = ""
+    try {
+        decoded = crypto.base64Decode(encoded)
+    } catch (e) {
+        return apiErr(400, "base64 解码失败")
+    }
+    make expectedLen = chunkExpected(u, index)
+    // Chronospp 的 len(字符串) 按 UTF-8 rune 计数，二进制分片必须按 base64 编码长度校验字节数。
+    make expectedEncoded = ((expectedLen + 2) / 3) * 4
+    if len(encoded) != expectedEncoded {
+        return apiErr(400, "分片长度错误：期望 " + str(expectedLen) + " 字节（base64 长度 " + str(expectedEncoded) + "），收到 base64 长度 " + str(len(encoded)))
+    }
+    try {
+        fs.append(str(u["part"]), decoded)
+    } catch (e) {
+        return apiErr(500, "写入分片失败：" + str(e))
+    }
+    u["next_index"] = index + 1
+    u["received_bytes"] = int(u["received_bytes"]) + expectedLen
+    STATE["uploads"][id] = u
+    saveUploads()
+    if int(u["next_index"]) >= int(u["total_chunks"]) {
+        make done = finalizeUpload(id)
+        if type(done) == "STRING" {
+            return apiErr(422, done)
+        }
+        return apiOk({"ok": true, "verified": true, "file": done})
+    }
+    return apiOk({
+        "ok": true,
+        "id": id,
+        "next_index": int(u["next_index"]),
+        "received_bytes": int(u["received_bytes"]),
+        "total_chunks": int(u["total_chunks"])
+    })
+})
+
+server.postx("/api/upload/abort", fn(ctx) {
+    make body = parseBody(ctx)
+    if body == nil {
+        return apiErr(400, "请求体不是合法 JSON")
+    }
+    dropUpload(textField(body, "id"))
+    return apiOk({"ok": true})
+})
+
+server.getx("/api/upload/status/:id", fn(ctx) {
+    make id = ""
+    make params = ctx["params"]
+    if params != nil && params["id"] != nil {
+        id = str(params["id"])
+    }
+    make u = findUpload(id)
+    if u == nil {
+        return apiErr(404, "上传会话不存在或已结束")
+    }
+    return apiOk({
+        "ok": true,
+        "id": str(u["id"]),
+        "name": str(u["name"]),
+        "stored_name": str(u["stored_name"]),
+        "size": int(u["size"]),
+        "sha256": str(u["sha256"]),
+        "chunk_size": int(u["chunk_size"]),
+        "total_chunks": int(u["total_chunks"]),
+        "next_index": int(u["next_index"]),
+        "received_bytes": int(u["received_bytes"]),
+        "created_at": u["created_at"]
+    })
+})
+
+server.getx("/api/files", fn(ctx) {
+    make total = 0
+    for f in STATE["files"] {
+        total = total + int(f["size"])
+    }
+    make out = []
+    make i = len(STATE["files"]) - 1
+    while i >= 0 {
+        out.push(STATE["files"][i])
+        i = i - 1
+    }
+    return apiOk({"ok": true, "files": out, "count": len(out), "total_bytes": total})
+})
+
+server.postx("/api/delete", fn(ctx) {
+    make body = parseBody(ctx)
+    if body == nil {
+        return apiErr(400, "请求体不是合法 JSON")
+    }
+    make name = textField(body, "file")
+    make meta = findByStored(name)
+    if meta == nil {
+        return apiErr(404, "文件不存在")
+    }
+    make full = fs.join(DATA_DIR, name)
+    if fs.exists(full) && !fs.isDir(full) {
+        try {
+            fs.remove(full, false)
+        } catch (e) {
+            return apiErr(500, "删除文件失败：" + str(e))
+        }
+    }
+    make kept = []
+    for f in STATE["files"] {
+        if str(f["stored_name"]) != str(name) {
+            kept.push(f)
+        }
+    }
+    STATE["files"] = kept
+    saveFiles()
+    return apiOk({"ok": true, "removed": name})
+})
+
+server.getx("/api/download/:name", fn(ctx) {
+    make name = ""
+    make params = ctx["params"]
+    if params != nil && params["name"] != nil {
+        name = str(params["name"])
+    }
+    make meta = findByStored(name)
+    if meta == nil {
+        return apiErr(404, "文件不存在")
+    }
+    make full = fs.join(DATA_DIR, name)
+    if !fs.exists(full) || fs.isDir(full) {
+        return apiErr(404, "文件已不在接收目录中")
+    }
+    return {
+        "status": 200,
+        "headers": {
+            "Content-Type": "application/octet-stream",
+            "Content-Disposition": "attachment; filename=\"" + name + "\""
+        },
+        "body": fs.read(full)
+    }
+})
+
+print("landrop " + APP_VERSION)
+print("打开 http://localhost:" + str(PORT))
+server.serve(PORT, UI_DIR)

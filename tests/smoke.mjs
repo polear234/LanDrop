@@ -1,0 +1,263 @@
+// LanDrop smoke test: chunked upload, SHA-256 verify, download, abort, delete, errors.
+// Run from the landrop directory:
+//   node tests/smoke.mjs
+//   LANDROP_MODE=interpreter node tests/smoke.mjs
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const mode = process.env.LANDROP_MODE || "cbe";
+const exe = path.join(root, "landrop.exe");
+const chpp = process.env.CHPP || path.resolve(root, "../../chronos/chpp.exe");
+const port = Number(process.env.LANDROP_PORT || (mode === "interpreter" ? 18789 : 18788));
+const base = `http://127.0.0.1:${port}`;
+const tmpRoot = path.join(root, "tests", "tmp-" + mode);
+const dataDir = path.join(tmpRoot, "received");
+
+if (mode === "cbe" && !fs.existsSync(exe)) {
+  console.error(`missing executable: ${exe} (run: chpp cbe landrop.chpp -o landrop.exe)`);
+  process.exit(2);
+}
+if (mode === "interpreter" && !fs.existsSync(chpp)) {
+  console.error(`missing chpp: ${chpp}`);
+  process.exit(2);
+}
+fs.rmSync(tmpRoot, { recursive: true, force: true });
+fs.mkdirSync(dataDir, { recursive: true });
+
+const env = {
+  ...process.env,
+  LANDROP_PORT: String(port),
+  LANDROP_UI: "ui",
+  LANDROP_DIR: dataDir,
+  LANDROP_NAME: "Smoke LanDrop",
+};
+let serverLog = "";
+function spawnServer() {
+  const child = mode === "interpreter"
+    ? spawn(chpp, ["run", path.join(root, "landrop.chpp")], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] })
+    : spawn(exe, [], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+  child.stdout.on("data", (b) => { serverLog += b.toString(); });
+  child.stderr.on("data", (b) => { serverLog += b.toString(); });
+  return child;
+}
+let server = spawnServer();
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+async function waitForServer() {
+  for (let i = 0; i < 100; i++) {
+    try {
+      const r = await fetch(base + "/api/health");
+      if (r.ok) return await r.json();
+    } catch {}
+    await sleep(100);
+  }
+  throw new Error("server did not start\n" + serverLog);
+}
+async function getJson(route) {
+  const r = await fetch(base + route);
+  const text = await r.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`GET ${route} returned HTTP ${r.status} with non-JSON body: ${text.slice(0, 300)}`);
+  }
+}
+async function post(route, payload) {
+  const r = await fetch(base + route, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const text = await r.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`POST ${route} returned HTTP ${r.status} with non-JSON body: ${text.slice(0, 300)}`);
+  }
+}
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+async function initUpload(name, bytes, chunkSize, hashOverride) {
+  return await post("/api/upload/init", {
+    name,
+    size: bytes.length,
+    sha256: hashOverride || sha256(bytes),
+    chunk_size: chunkSize,
+  });
+}
+async function sendChunk(id, index, bytes, chunkSize) {
+  const start = index * chunkSize;
+  const slice = bytes.subarray(start, Math.min(bytes.length, start + chunkSize));
+  return await post("/api/upload/chunk", { id, index, data: slice.toString("base64") });
+}
+async function uploadAll(name, bytes, chunkSize) {
+  const init = await initUpload(name, bytes, chunkSize);
+  assert(init.ok, "init failed: " + JSON.stringify(init));
+  let last = null;
+  for (let i = 0; i < init.total_chunks; i++) {
+    last = await sendChunk(init.id, i, bytes, chunkSize);
+    if (i < init.total_chunks - 1) {
+      assert(last.ok && last.next_index === i + 1, "chunk ack mismatch: " + JSON.stringify(last));
+    }
+  }
+  return { init, last };
+}
+
+try {
+  const health0 = await waitForServer();
+  assert(health0.ok && health0.app === "landrop", "health failed: " + JSON.stringify(health0));
+  assert(health0.version === "0.2.0", "version mismatch: " + health0.version);
+  assert(health0.name === "Smoke LanDrop", "name mismatch: " + health0.name);
+  assert(health0.files === 0 && health0.total_bytes === 0, "fresh server should have no files");
+
+  const page = await (await fetch(base + "/")).text();
+  assert(page.includes("<title>LanDrop"), "UI page not served");
+  assert(page.includes("LAN FILE DROP"), "UI marker missing");
+  const files0 = await getJson("/api/files");
+  assert(files0.ok && files0.count === 0 && files0.files.length === 0, "initial files list should be empty");
+
+  const badName = await post("/api/upload/init", { name: "", size: 1, sha256: "a".repeat(64), chunk_size: 8 });
+  assert(badName.ok === false && /文件名/.test(badName.error || ""), "empty name should fail");
+  const badSha = await post("/api/upload/init", { name: "x.txt", size: 1, sha256: "abc", chunk_size: 8 });
+  assert(badSha.ok === false && /sha256/.test(badSha.error || ""), "bad sha should fail");
+  const badSize = await post("/api/upload/init", { name: "x.txt", size: -1, sha256: "a".repeat(64), chunk_size: 8 });
+  assert(badSize.ok === false && /size/.test(badSize.error || ""), "negative size should fail");
+  const badChunk = await post("/api/upload/init", { name: "x.txt", size: 1, sha256: "a".repeat(64), chunk_size: 0 });
+  assert(badChunk.ok === false && /chunk_size/.test(badChunk.error || ""), "bad chunk_size should fail");
+  const badJson = await fetch(base + "/api/upload/init", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{" });
+  assert(badJson.status === 400, "malformed JSON should return 400");
+
+  // Binary file with NUL/0xFF/newlines, multiple chunks, name sanitized.
+  const payload = Buffer.concat([
+    Buffer.from("LanDrop binary \x00\x01\x02\x03\n", "utf8"),
+    Buffer.from([0, 255, 254, 128, 127, 10, 13, 0, 42, 99, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
+    Buffer.from("结尾数据\n", "utf8"),
+  ]);
+  const chunkSize = 16;
+  const first = await uploadAll("report 2026.bin", payload, chunkSize);
+  assert(first.init.stored_name === "report_2026.bin", "stored name sanitize mismatch: " + first.init.stored_name);
+  assert(first.init.total_chunks === Math.ceil(payload.length / chunkSize), "total chunks mismatch");
+  assert(first.last.ok && first.last.verified === true && first.last.file && first.last.file.size === payload.length, "final chunk should verify: " + JSON.stringify(first.last));
+  assert(first.last.file.sha256 === sha256(payload), "metadata sha mismatch");
+  assert(first.last.file.chunks === first.init.total_chunks && first.last.file.chunk_size === chunkSize, "metadata chunk mismatch");
+  assert(first.last.file.name === "report 2026.bin", "original name should be preserved");
+  const onDisk = fs.readFileSync(path.join(dataDir, "report_2026.bin"));
+  assert(onDisk.equals(payload), "stored bytes differ from uploaded payload");
+  assert(!fs.existsSync(path.join(dataDir, ".parts", first.init.id + ".part")), "part file should be removed after finalize");
+
+  const dl = await fetch(base + "/api/download/" + encodeURIComponent("report_2026.bin"));
+  assert(dl.status === 200, "download status mismatch: " + dl.status);
+  assert((dl.headers.get("content-type") || "").includes("application/octet-stream"), "download content-type mismatch");
+  const dlBytes = Buffer.from(await dl.arrayBuffer());
+  assert(dlBytes.equals(payload), "download bytes differ from upload");
+  const dlMissing = await fetch(base + "/api/download/no-such-file.bin");
+  assert(dlMissing.status === 404, "missing download should be 404");
+
+  // Ordering, wrong index, wrong chunk length, abort, unknown session.
+  const secondInit = await initUpload("report 2026.bin", payload, chunkSize);
+  assert(secondInit.ok && secondInit.stored_name === "report_2026-2.bin", "duplicate name should be suffixed: " + JSON.stringify(secondInit));
+  const wrongOrder = await sendChunk(secondInit.id, 1, payload, chunkSize);
+  assert(wrongOrder.ok === false && /顺序/.test(wrongOrder.error || ""), "out-of-order chunk should fail");
+  const wrongLen = await post("/api/upload/chunk", { id: secondInit.id, index: 0, data: Buffer.from("short").toString("base64") });
+  assert(wrongLen.ok === false && /长度/.test(wrongLen.error || ""), "wrong chunk length should fail");
+  const abort = await post("/api/upload/abort", { id: secondInit.id });
+  assert(abort.ok, "abort should succeed");
+  assert(!fs.existsSync(path.join(dataDir, ".parts", secondInit.id + ".part")), "aborted part should be removed");
+  const afterAbort = await sendChunk(secondInit.id, 0, payload, chunkSize);
+  assert(afterAbort.ok === false && /不存在/.test(afterAbort.error || ""), "chunk after abort should fail");
+
+  // Zero-byte file.
+  const zero = await uploadAll("empty.txt", Buffer.alloc(0), 8);
+  assert(zero.init.total_chunks === 1 && zero.last.ok && zero.last.file.size === 0, "zero-byte upload failed: " + JSON.stringify(zero));
+  assert(fs.existsSync(path.join(dataDir, "empty.txt")) && fs.statSync(path.join(dataDir, "empty.txt")).size === 0, "zero-byte file missing");
+  const zeroDl = await fetch(base + "/api/download/empty.txt");
+  assert(zeroDl.status === 200 && (await zeroDl.arrayBuffer()).byteLength === 0, "zero-byte download mismatch");
+
+  // SHA-256 mismatch must reject and leave no file/metadata.
+  const badHashInit = await initUpload("corrupt.bin", payload, chunkSize, "0".repeat(64));
+  assert(badHashInit.ok, "bad-hash init should be allowed");
+  let badLast = null;
+  for (let i = 0; i < badHashInit.total_chunks; i++) {
+    badLast = await sendChunk(badHashInit.id, i, payload, chunkSize);
+  }
+  assert(badLast.ok === false && /SHA-256 校验失败/.test(badLast.error || ""), "hash mismatch should fail: " + JSON.stringify(badLast));
+  assert(!fs.existsSync(path.join(dataDir, "corrupt.bin")), "hash-mismatch file must not be stored");
+  const afterBad = await getJson("/api/files");
+  assert(afterBad.ok && afterBad.count === 2, "files count after bad hash mismatch: " + JSON.stringify(afterBad));
+  assert(!fs.existsSync(path.join(dataDir, ".parts", badHashInit.id + ".part")), "bad-hash part should be removed");
+
+  // List, newest first, delete.
+  assert(afterBad.files[0].stored_name === "empty.txt" && afterBad.files[1].stored_name === "report_2026.bin", "files list ordering mismatch");
+  const del = await post("/api/delete", { file: "report_2026.bin" });
+  assert(del.ok && del.removed === "report_2026.bin", "delete failed: " + JSON.stringify(del));
+  assert(!fs.existsSync(path.join(dataDir, "report_2026.bin")), "deleted file still exists");
+  const delMissing = await post("/api/delete", { file: "report_2026.bin" });
+  assert(delMissing.ok === false && /不存在/.test(delMissing.error || ""), "deleting missing file should fail");
+  const afterDel = await getJson("/api/files");
+  assert(afterDel.ok && afterDel.count === 1 && afterDel.files[0].stored_name === "empty.txt", "files list after delete mismatch");
+
+  const health1 = await getJson("/api/health");
+  assert(health1.ok && health1.files === 1 && health1.total_bytes === 0, "health after operations mismatch: " + JSON.stringify(health1));
+  const downloadAfterDelete = await fetch(base + "/api/download/report_2026.bin");
+  assert(downloadAfterDelete.status === 404, "deleted file download should be 404");
+
+  // Restart persistence: metadata and files survive a process restart.
+  server.kill();
+  await sleep(300);
+  server = spawnServer();
+  const health2 = await waitForServer();
+  const persisted = await getJson("/api/files");
+  assert(health2.ok && persisted.ok && persisted.count === 1 && persisted.files[0].stored_name === "empty.txt", "persisted files mismatch after restart: " + JSON.stringify(persisted));
+  const persistedDownload = await fetch(base + "/api/download/empty.txt");
+  assert(persistedDownload.status === 200, "persisted download should work after restart");
+
+  // Upload session status + resume after a server restart.
+  const missingStatus = await getJson("/api/upload/status/not-a-session");
+  assert(missingStatus.ok === false && /不存在/.test(missingStatus.error || ""), "missing status should fail");
+  const resumePayload = Buffer.from("resume-chunk-test-payload");
+  const rInit = await initUpload("resume.bin", resumePayload, 8);
+  assert(rInit.ok && rInit.total_chunks > 1, "resume init failed: " + JSON.stringify(rInit));
+  const r0 = await sendChunk(rInit.id, 0, resumePayload, 8);
+  assert(r0.ok && r0.next_index === 1 && r0.received_bytes === 8, "resume first chunk ack mismatch: " + JSON.stringify(r0));
+  const rs1 = await getJson("/api/upload/status/" + encodeURIComponent(rInit.id));
+  assert(rs1.ok && rs1.id === rInit.id && rs1.name === "resume.bin" && rs1.size === resumePayload.length && rs1.sha256 === sha256(resumePayload) && rs1.chunk_size === 8 && rs1.total_chunks === rInit.total_chunks && rs1.next_index === 1 && rs1.received_bytes === 8, "status before restart mismatch: " + JSON.stringify(rs1));
+  server.kill();
+  await sleep(300);
+  server = spawnServer();
+  const healthResume = await waitForServer();
+  assert(healthResume.active_uploads === 1, "active uploads should survive restart: " + JSON.stringify(healthResume));
+  const rs2 = await getJson("/api/upload/status/" + encodeURIComponent(rInit.id));
+  assert(rs2.ok && rs2.next_index === 1 && rs2.received_bytes === 8 && rs2.name === "resume.bin" && rs2.total_chunks === rInit.total_chunks, "status after restart mismatch: " + JSON.stringify(rs2));
+  let rLast = null;
+  for (let i = 1; i < rInit.total_chunks; i++) {
+    rLast = await sendChunk(rInit.id, i, resumePayload, 8);
+    if (i < rInit.total_chunks - 1) {
+      assert(rLast.ok && rLast.next_index === i + 1, "resume chunk ack mismatch: " + JSON.stringify(rLast));
+    }
+  }
+  assert(rLast && rLast.ok && rLast.verified === true && rLast.file.size === resumePayload.length && rLast.file.sha256 === sha256(resumePayload), "resume final verify mismatch: " + JSON.stringify(rLast));
+  const resumeDl = await fetch(base + "/api/download/" + encodeURIComponent(rInit.stored_name));
+  assert(resumeDl.status === 200 && Buffer.from(await resumeDl.arrayBuffer()).equals(resumePayload), "resumed download mismatch");
+  const statusDone = await getJson("/api/upload/status/" + encodeURIComponent(rInit.id));
+  assert(statusDone.ok === false && /不存在/.test(statusDone.error || ""), "completed upload status should be gone: " + JSON.stringify(statusDone));
+  const finalHealth = await getJson("/api/health");
+  assert(finalHealth.ok && finalHealth.files === 2 && finalHealth.active_uploads === 0, "health after resume mismatch: " + JSON.stringify(finalHealth));
+
+  console.log(`PASS landrop smoke [${mode}]: health/ui/init-validation/chunked-binary/sha-verify/download/order-abort/zero-byte/mismatch/list/delete/restart/resume-status/errors`);
+  console.log("dir=" + dataDir);
+} catch (err) {
+  console.error("FAIL landrop smoke [" + mode + "]: " + err.message);
+  if (err.stack) console.error(err.stack);
+  console.error("--- server log ---\n" + serverLog);
+  process.exitCode = 1;
+} finally {
+  server.kill();
+  await sleep(200);
+  try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch {}
+}

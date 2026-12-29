@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>LanDrop · 局域网文件互传</title>
+<style>
+:root {
+  --font-sans: "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  --sat: env(safe-area-inset-top, 14px);
+  --sab: env(safe-area-inset-bottom, 16px);
+  --ambient-light-field:
+    radial-gradient(58% 64% at 18% 20%, rgba(56, 152, 255, 0.30) 0%, transparent 62%),
+    radial-gradient(54% 58% at 84% 22%, rgba(255, 166, 108, 0.26) 0%, transparent 60%),
+    radial-gradient(58% 60% at 52% 86%, rgba(36, 200, 150, 0.28) 0%, transparent 64%),
+    radial-gradient(46% 52% at 88% 82%, rgba(138, 122, 248, 0.16) 0%, transparent 58%),
+    #DCE7F5;
+  --ink-primary: #0B1320;
+  --ink-secondary: #475569;
+  --ink-muted: #64748B;
+  --glass-neutral-bg: linear-gradient(154deg, rgba(255,255,255,0.68) 0%, rgba(240,248,255,0.32) 52%, rgba(255,255,255,0.56) 100%);
+  --glass-rim: rgba(255, 255, 255, 0.94);
+  --glass-bevel: inset 0 1.6px 0 rgba(255, 255, 255, 0.98), inset 1.4px 0 0 rgba(255, 255, 255, 0.85);
+  --glass-caustic-blue: 0 20px 44px -14px rgba(14, 165, 233, 0.24), 0 6px 16px rgba(10, 28, 64, 0.08);
+  --glass-caustic-emerald: 0 22px 48px -14px rgba(16, 185, 129, 0.26), 0 6px 16px rgba(10, 28, 64, 0.08);
+  --glass-caustic-amber: 0 22px 48px -14px rgba(245, 158, 11, 0.24), 0 6px 16px rgba(10, 28, 64, 0.08);
+  --glass-hero-emerald: radial-gradient(85% 90% at 24% 24%, rgba(52, 211, 153, 0.24) 0%, transparent 72%), var(--glass-neutral-bg);
+  --glass-hero-amber: radial-gradient(85% 90% at 78% 24%, rgba(251, 146, 60, 0.22) 0%, transparent 72%), var(--glass-neutral-bg);
+  --r-outer: 28px;
+  --pad-card: 10px;
+  --r-inner: calc(var(--r-outer) - var(--pad-card));
+  --surface-sheet: rgba(244, 249, 255, 0.92);
+  --surface-input: rgba(255, 255, 255, 0.72);
+  --border-subtle: rgba(15, 23, 42, 0.10);
+  --accent: #0F766E;
+  --accent-strong: #065F46;
+  --danger: #B91C1C;
+  --warn: #B45309;
+}
+[data-theme="dark"] {
+  --ambient-light-field:
+    radial-gradient(56% 62% at 20% 22%, rgba(14, 165, 233, 0.16) 0%, transparent 64%),
+    radial-gradient(52% 58% at 82% 76%, rgba(16, 185, 129, 0.13) 0%, transparent 64%),
+    #0A0D12;
+  --ink-primary: #F8FAFC;
+  --ink-secondary: #94A3B8;
+  --ink-muted: #64748B;
+  --glass-neutral-bg: linear-gradient(154deg, rgba(255,255,255,0.09) 0%, rgba(20,26,38,0.62) 52%, rgba(255,255,255,0.05) 100%);
+  --glass-rim: rgba(255, 255, 255, 0.18);
+  --glass-bevel: inset 0 1.4px 0 rgba(255, 255, 255, 0.28), inset 1px 0 0 rgba(255, 255, 255, 0.16);
+  --glass-caustic-blue: 0 24px 56px -14px rgba(0, 0, 0, 0.65), 0 10px 26px -8px rgba(14, 165, 233, 0.22);
+  --glass-caustic-emerald: 0 24px 56px -14px rgba(0, 0, 0, 0.65), 0 10px 26px -8px rgba(16, 185, 129, 0.24);
+  --glass-caustic-amber: 0 24px 56px -14px rgba(0, 0, 0, 0.65), 0 10px 26px -8px rgba(245, 158, 11, 0.22);
+  --surface-sheet: rgba(16, 20, 29, 0.94);
+  --surface-input: rgba(255, 255, 255, 0.06);
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --accent: #5EEAD4;
+  --accent-strong: #99F6E4;
+  --danger: #FCA5A5;
+  --warn: #FCD34D;
+}
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+html { height: 100%; font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+body {
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: none;
+  color: var(--ink-primary);
+  background: var(--ambient-light-field);
+  transition: background 300ms ease, color 300ms ease;
+}
+button, a, nav, header, [role="button"], [role="tab"] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+input, textarea, select {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink-primary);
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  outline: none;
+}
+input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12); }
+.scroll-contain { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.tap-target { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.pressable { transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease, box-shadow 180ms ease; }
+.pressable:active { transform: scale(0.96); opacity: 0.88; }
+.selectable-body { -webkit-user-select: text; user-select: text; }
+
+/* 1 秒棱镜聚光开屏 */
+.launch-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(42% 48% at 50% 50%, rgba(255,255,255,0.72), transparent 68%),
+    radial-gradient(58% 64% at 24% 28%, rgba(56, 152, 255, 0.30), transparent 62%),
+    radial-gradient(54% 58% at 80% 74%, rgba(16, 185, 129, 0.24), transparent 64%),
+    #DCE7F5;
+  transition: opacity 360ms ease, visibility 360ms ease;
+}
+.launch-splash.is-gone { opacity: 0; visibility: hidden; pointer-events: none; }
+.splash-prism {
+  width: 148px;
+  height: 148px;
+  border-radius: 38px;
+  background: conic-gradient(from 140deg, rgba(255,255,255,0.92), rgba(56,152,255,0.34), rgba(255,255,255,0.86), rgba(16,185,129,0.30), rgba(255,255,255,0.92));
+  box-shadow: inset 0 2px 0 rgba(255,255,255,0.95), 0 26px 60px -16px rgba(16,185,129,0.34);
+  animation: prismTurn 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  position: relative;
+}
+.splash-prism::after {
+  content: "";
+  position: absolute;
+  inset: 22px;
+  border-radius: 22px;
+  border: 1.5px solid rgba(255,255,255,0.72);
+  background: linear-gradient(154deg, rgba(255,255,255,0.34), rgba(255,255,255,0.06));
+  backdrop-filter: blur(18px);
+}
+.splash-brand { position: absolute; margin-top: 200px; font-size: 15px; letter-spacing: 0.26em; color: #1E293B; font-weight: 600; }
+@keyframes prismTurn { from { transform: scale(0.72) rotate(-14deg); opacity: 0; filter: blur(8px); } to { transform: scale(1) rotate(0); opacity: 1; filter: blur(0); } }
+
+/* 桌面 Mica 工作台 */
+.desktop-workbench { height: 100dvh; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 0; overflow: hidden; }
+.sidebar {
+  height: 100dvh;
+  padding: calc(24px + var(--sat)) 16px calc(20px + var(--sab));
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.54), rgba(240,248,255,0.22));
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border-right: 1px solid rgba(255,255,255,0.62);
+  box-shadow: inset -1px 0 0 rgba(255,255,255,0.5);
+  z-index: 2;
+}
+[data-theme="dark"] .sidebar { background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(15,20,30,0.34)); border-right-color: rgba(255,255,255,0.10); box-shadow: inset -1px 0 0 rgba(255,255,255,0.08); }
+.brand { display: flex; align-items: center; gap: 12px; padding: 6px 8px 18px; }
+.brand-mark { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; background: linear-gradient(154deg, rgba(255,255,255,0.82), rgba(255,255,255,0.28)); border: 1px solid rgba(255,255,255,0.9); box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.98), 0 10px 22px -10px rgba(14,165,233,0.34); }
+[data-theme="dark"] .brand-mark { background: linear-gradient(154deg, rgba(255,255,255,0.12), rgba(255,255,255,0.04)); border-color: rgba(255,255,255,0.18); box-shadow: inset 0 1.4px 0 rgba(255,255,255,0.28), 0 10px 22px -10px rgba(0,0,0,0.6); }
+.brand-name { font-size: 17px; font-weight: 700; letter-spacing: 0.01em; }
+.brand-sub { font-size: 11px; color: var(--ink-muted); margin-top: 2px; letter-spacing: 0.08em; }
+.nav-section-label { padding: 0 10px 8px; font-size: 11px; letter-spacing: 0.14em; color: var(--ink-muted); }
+.nav-list { display: flex; flex-direction: column; gap: 6px; }
+.nav-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+}
+.nav-item.active { color: var(--ink-primary); background: linear-gradient(154deg, rgba(255,255,255,0.74), rgba(255,255,255,0.28)); box-shadow: inset 0 1.2px 0 rgba(255,255,255,0.95), 0 10px 24px -16px rgba(16,185,129,0.42); }
+[data-theme="dark"] .nav-item.active { background: linear-gradient(154deg, rgba(255,255,255,0.12), rgba(255,255,255,0.04)); box-shadow: inset 0 1.2px 0 rgba(255,255,255,0.24), 0 10px 24px -16px rgba(0,0,0,0.6); }
+.nav-item:hover { color: var(--ink-primary); }
+.nav-item svg { width: 18px; height: 18px; flex: 0 0 18px; }
+.sidebar-foot { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid rgba(15,23,42,0.08); font-size: 12px; color: var(--ink-muted); line-height: 1.7; }
+[data-theme="dark"] .sidebar-foot { border-top-color: rgba(255,255,255,0.10); }
+.workspace { min-width: 0; height: 100dvh; display: flex; flex-direction: column; }
+.topbar {
+  min-height: 72px;
+  padding: calc(14px + var(--sat)) 32px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.44);
+  background: linear-gradient(180deg, rgba(255,255,255,0.36), rgba(255,255,255,0.08));
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+}
+[data-theme="dark"] .topbar { border-bottom-color: rgba(255,255,255,0.10); background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02)); }
+.topbar-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.topbar-title h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar-sub { color: var(--ink-muted); font-size: 12px; margin-top: 2px; }
+.topbar-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.status-pill { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 999px; font-size: 12px; color: var(--ink-secondary); background: rgba(255,255,255,0.42); border: 1px solid rgba(255,255,255,0.66); box-shadow: inset 0 1.2px 0 rgba(255,255,255,0.86); }
+[data-theme="dark"] .status-pill { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.14); box-shadow: inset 0 1.2px 0 rgba(255,255,255,0.18); }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #10B981; box-shadow: 0 0 0 4px rgba(16,185,129,0.14); }
+.status-dot.error { background: #EF4444; box-shadow: 0 0 0 4px rgba(239,68,68,0.14); }
+.icon-btn { border: 1px solid rgba(255,255,255,0.66); background: rgba(255,255,255,0.36); color: var(--ink-primary); border-radius: 14px; padding: 0 12px; height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; cursor: pointer; box-shadow: inset 0 1.2px 0 rgba(255,255,255,0.82); }
+[data-theme="dark"] .icon-btn { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.14); box-shadow: inset 0 1.2px 0 rgba(255,255,255,0.18); }
+.icon-btn svg { width: 16px; height: 16px; }
+.main-scroll { flex: 1; overflow-y: auto; padding: 26px 32px calc(40px + var(--sab)); overscroll-behavior: contain; }
+.content-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.eyebrow { font-size: 11px; letter-spacing: 0.18em; color: var(--ink-muted); margin-bottom: 6px; }
+.content-head h2 { font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; }
+.content-head p { color: var(--ink-secondary); font-size: 13px; margin-top: 7px; }
+.store-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.85fr); gap: 20px; align-items: start; }
+.column-left, .column-right { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.prism-glass-card {
+  border-radius: var(--r-outer);
+  padding: var(--pad-card);
+  background: var(--glass-neutral-bg);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1.4px solid var(--glass-rim);
+  box-shadow: var(--glass-bevel), var(--glass-caustic-blue);
+  position: relative;
+}
+.prism-glass-inner { border-radius: var(--r-inner); }
+@supports (corner-shape: squircle) { .prism-glass-card, .prism-glass-inner { corner-shape: squircle; } }
+.hero-card { box-shadow: var(--glass-bevel), var(--glass-caustic-amber); background: var(--glass-hero-amber); }
+.hero-emerald { background: var(--glass-hero-emerald); box-shadow: var(--glass-bevel), var(--glass-caustic-emerald); }
+.card-inner { padding: 20px; }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.card-title { font-size: 15px; font-weight: 650; letter-spacing: 0.01em; }
+.card-kicker { font-size: 11px; color: var(--ink-muted); letter-spacing: 0.12em; margin-bottom: 4px; }
+.card-note { font-size: 12px; color: var(--ink-muted); line-height: 1.6; }
+.field-label { display: block; font-size: 12px; color: var(--ink-secondary); margin: 0 0 7px 2px; }
+.field { width: 100%; border-radius: 16px; padding: 12px 14px; font-size: 16px; background: var(--surface-input); border: 1px solid var(--border-subtle); box-shadow: inset 0 1px 0 rgba(255,255,255,0.55); }
+[data-theme="dark"] .field { box-shadow: inset 0 1px 0 rgba(255,255,255,0.10); }
+.field-row { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 16px; }
+.field-with-button { display: flex; align-items: center; gap: 8px; }
+.field-with-button .field { flex: 1; min-width: 0; }
+.field-help { font-size: 11px; color: var(--ink-muted); margin: 6px 2px 0; line-height: 1.5; }
+.action-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn-primary { border: 0; border-radius: 16px; padding: 13px 18px; min-height: 46px; color: #052E2B; background: linear-gradient(154deg, #99F6E4, #34D399); font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: inset 0 1.4px 0 rgba(255,255,255,0.82), 0 14px 28px -14px rgba(16,185,129,0.6); display: inline-flex; align-items: center; gap: 8px; }
+.btn-primary:disabled { opacity: 0.58; cursor: wait; }
+.btn-secondary { border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 16px; min-height: 46px; color: var(--ink-primary); background: rgba(255,255,255,0.38); font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+[data-theme="dark"] .btn-secondary { background: rgba(255,255,255,0.06); }
+.btn-secondary:disabled { opacity: 0.58; cursor: wait; }
+.btn-secondary svg, .btn-primary svg { width: 16px; height: 16px; }
+.result-banner { display: flex; align-items: flex-start; gap: 10px; padding: 13px 14px; border-radius: 16px; background: rgba(15,23,42,0.045); border: 1px solid var(--border-subtle); margin-bottom: 14px; min-height: 48px; }
+[data-theme="dark"] .result-banner { background: rgba(255,255,255,0.045); }
+.result-banner.ok { background: rgba(16,185,129,0.10); border-color: rgba(16,185,129,0.24); }
+.result-banner.error { background: rgba(239,68,68,0.09); border-color: rgba(239,68,68,0.22); }
+.result-text { font-size: 13px; line-height: 1.55; color: var(--ink-secondary); overflow-wrap: anywhere; }
+.pkg-list { display: flex; flex-direction: column; gap: 10px; }
+.pkg-card { border-radius: 22px; padding: 8px; cursor: pointer; background: rgba(255,255,255,0.34); border: 1px solid rgba(255,255,255,0.62); box-shadow: inset 0 1px 0 rgba(255,255,255,0.72), 0 12px 26px -20px rgba(14,165,233,0.34); }
+[data-theme="dark"] .pkg-card { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.10); box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 12px 26px -20px rgba(0,0,0,0.6); }
+.pkg-card:hover { border-color: rgba(16,185,129,0.38); }
+.pkg-inner { padding: 14px 15px; border-radius: 14px; }
+.pkg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.pkg-name { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.pkg-import { font-size: 11px; color: var(--ink-muted); margin-top: 3px; }
+.pkg-desc { font-size: 12px; line-height: 1.6; color: var(--ink-secondary); margin: 9px 0 8px; }
+.pkg-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11px; color: var(--ink-muted); margin-bottom: 10px; }
+.pkg-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn-mini { border: 1px solid var(--border-subtle); border-radius: 12px; padding: 8px 12px; min-height: 40px; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--ink-primary); background: rgba(255,255,255,0.42); display: inline-flex; align-items: center; gap: 6px; }
+[data-theme="dark"] .btn-mini { background: rgba(255,255,255,0.06); }
+.btn-mini.primary { border: 0; color: #052E2B; background: linear-gradient(154deg, #99F6E4, #34D399); box-shadow: inset 0 1.2px 0 rgba(255,255,255,0.8), 0 10px 20px -12px rgba(16,185,129,0.55); }
+.btn-mini.danger { color: var(--danger); }
+.btn-mini:disabled { opacity: 0.55; cursor: wait; }
+.badge { display: inline-flex; align-items: center; padding: 5px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.badge.installed { color: var(--accent-strong); background: rgba(16,185,129,0.13); border: 1px solid rgba(16,185,129,0.25); }
+.badge.update { color: var(--warn); background: rgba(245,158,11,0.13); border: 1px solid rgba(245,158,11,0.25); }
+.badge.free { color: var(--ink-muted); background: rgba(15,23,42,0.05); border: 1px solid var(--border-subtle); }
+[data-theme="dark"] .badge.free { background: rgba(255,255,255,0.05); }
+.empty-state { border: 1px dashed var(--border-subtle); border-radius: 16px; padding: 22px 14px; text-align: center; color: var(--ink-muted); font-size: 13px; line-height: 1.7; }
+.status-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.status-hero-value { font-size: 34px; line-height: 1.05; letter-spacing: -0.04em; font-weight: 750; margin: 4px 0 6px; }
+.status-hero-sub { font-size: 12px; color: var(--ink-secondary); line-height: 1.55; }
+.status-stats { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.status-number { font-size: 22px; font-weight: 750; letter-spacing: -0.02em; }
+.status-number-label { font-size: 10px; color: var(--ink-muted); letter-spacing: 0.08em; }
+.wave-cup { position: relative; width: 76px; height: 92px; border-radius: 18px 18px 24px 24px; overflow: hidden; border: 1.4px solid rgba(255,255,255,0.72); background: rgba(255,255,255,0.22); box-shadow: inset 0 1.4px 0 rgba(255,255,255,0.85); flex: 0 0 76px; }
+[data-theme="dark"] .wave-cup { border-color: rgba(255,255,255,0.18); background: rgba(255,255,255,0.05); box-shadow: inset 0 1.2px 0 rgba(255,255,255,0.2); }
+.wave-cup svg { position: absolute; left: -10%; bottom: 0; width: 120%; height: 100%; }
+.wave-cup .wave-back { animation: waveShift 4.8s ease-in-out infinite alternate; }
+.wave-cup .wave-front { animation: waveShift 3.6s ease-in-out infinite alternate-reverse; }
+.wave-cup .meniscus { fill: rgba(16,185,129,0.34); }
+@keyframes waveShift { from { transform: translateX(-8px); } to { transform: translateX(8px); } }
+.done-stamp { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 10px; font-size: 11px; color: var(--accent-strong); background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.24); opacity: 0; transform: translateY(4px) scale(0.96); transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.done-stamp.show { opacity: 1; transform: translateY(0) scale(1); }
+.sparkle { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #6EE7B7; pointer-events: none; animation: sparkleBurst 720ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes sparkleBurst { 0% { opacity: 1; transform: translate(0,0) scale(0.4); } 100% { opacity: 0; transform: translate(var(--sx), var(--sy)) scale(1.2); } }
+.log-list { display: flex; flex-direction: column; gap: 9px; max-height: 210px; overflow-y: auto; padding-right: 2px; overscroll-behavior: contain; }
+.log-row { display: grid; grid-template-columns: 46px 1fr; gap: 9px; align-items: start; font-size: 12px; line-height: 1.5; color: var(--ink-secondary); }
+.log-time { color: var(--ink-muted); font-size: 11px; padding-top: 1px; }
+.log-msg { overflow-wrap: anywhere; }
+.log-row.error .log-msg { color: var(--danger); }
+.log-row.ok .log-msg { color: var(--accent-strong); }
+.facts-list { display: flex; flex-direction: column; gap: 11px; }
+.fact-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; font-size: 12px; line-height: 1.55; }
+.fact-row span:first-child { color: var(--ink-muted); flex: 0 0 auto; }
+.fact-row span:last-child { color: var(--ink-secondary); text-align: right; overflow-wrap: anywhere; }
+.footer-note { margin-top: 18px; color: var(--ink-muted); font-size: 11px; text-align: right; letter-spacing: 0.02em; }
+.help-panel { display: none; }
+.help-panel.show { display: block; }
+.workbench-panel.hidden { display: none; }
+.help-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.help-step { padding: 18px; border-radius: 18px; background: rgba(255,255,255,0.30); border: 1px solid rgba(255,255,255,0.52); }
+[data-theme="dark"] .help-step { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.10); }
+.help-step-index { font-size: 11px; letter-spacing: 0.14em; color: var(--ink-muted); margin-bottom: 8px; }
+.help-step h3 { font-size: 14px; margin-bottom: 8px; }
+.help-step p { font-size: 12px; line-height: 1.7; color: var(--ink-secondary); }
+
+/* 0.20s 原位缩放 + 零重影详情 */
+.detailShell {
+  position: fixed;
+  top: 24px;
+  left: 24px;
+  width: min(620px, calc(100vw - 48px));
+  z-index: 70;
+  visibility: hidden;
+  transform-origin: top left;
+  transition: transform 210ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 210ms ease, opacity 180ms ease;
+  will-change: transform;
+  border-radius: 28px;
+  padding: 10px;
+  background: var(--glass-neutral-bg);
+  backdrop-filter: blur(30px) saturate(190%);
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  border: 1.4px solid var(--glass-rim);
+  box-shadow: var(--glass-bevel), 0 30px 70px -18px rgba(15,23,42,0.38);
+}
+.detailShell.is-open { visibility: visible; }
+.detail-inner-content { border-radius: 18px; padding: 22px; background: var(--surface-sheet); opacity: 0; transform: translateY(6px); transition: opacity 110ms ease-out 95ms, transform 140ms cubic-bezier(0.22, 1, 0.36, 1) 95ms; }
+.detailShell.is-open .detail-inner-content { opacity: 1; transform: translateY(0); }
+.detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+.detail-title { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.detail-kicker { font-size: 11px; color: var(--ink-muted); letter-spacing: 0.12em; margin-bottom: 4px; }
+.detail-close { border: 1px solid var(--border-subtle); border-radius: 12px; width: 40px; height: 40px; display: grid; place-items: center; background: rgba(255,255,255,0.32); color: var(--ink-primary); cursor: pointer; flex: 0 0 40px; }
+[data-theme="dark"] .detail-close { background: rgba(255,255,255,0.06); }
+.detail-close svg { width: 16px; height: 16px; }
+.detail-body { display: grid; gap: 10px; }
+.detail-line { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; line-height: 1.55; padding: 9px 0; border-bottom: 1px solid var(--border-subtle); }
+.detail-line:last-child { border-bottom: 0; }
+.detail-line span:first-child { color: var(--ink-muted); }
+.detail-line span:last-child { color: var(--ink-primary); text-align: right; overflow-wrap: anywhere; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.flight-drop { position: fixed; z-index: 80; width: 16px; height: 16px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 34% 28%, rgba(255,255,255,0.95), rgba(52,211,153,0.86) 46%, rgba(16,185,129,0.44) 72%, transparent 76%); box-shadow: 0 0 18px rgba(16,185,129,0.54); will-change: transform; }
+.toast { position: fixed; left: 50%; bottom: calc(24px + var(--sab)); transform: translate(-50%, 16px); opacity: 0; pointer-events: none; z-index: 90; padding: 11px 16px; border-radius: 16px; font-size: 13px; color: var(--ink-primary); background: var(--surface-sheet); border: 1px solid var(--glass-rim); box-shadow: var(--glass-bevel), 0 18px 42px -18px rgba(16,185,129,0.5); backdrop-filter: blur(20px); transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 1120px) {
+  .desktop-workbench { grid-template-columns: 190px minmax(0, 1fr); }
+  .main-scroll { padding: 22px 22px calc(34px + var(--sab)); }
+  .topbar { padding-left: 22px; padding-right: 22px; }
+  .store-grid { grid-template-columns: 1fr; }
+  .column-right { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .column-right .prism-glass-card:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 820px) {
+  .desktop-workbench { grid-template-columns: 1fr; }
+  .sidebar { display: none; }
+  .topbar { padding-left: 16px; padding-right: 16px; }
+  .main-scroll { padding: 20px 16px calc(30px + var(--sab)); }
+  .column-right { grid-template-columns: 1fr; }
+  .help-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<div class="launch-splash" id="launchSplash" aria-hidden="true">
+  <div class="splash-prism"></div>
+  <div class="splash-brand">LANDROP</div>
+</div>
+
+<div class="desktop-workbench" id="app">
+  <aside class="sidebar" aria-label="主导航">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">LanDrop</div>
+        <div class="brand-sub">LOCAL FILE DROP</div>
+      </div>
+    </div>
+    <div class="nav-section-label">工作台</div>
+    <nav class="nav-list">
+      <button class="nav-item active tap-target" type="button" data-view="upload">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+        <span>发送与接收</span>
+      </button>
+      <button class="nav-item tap-target" type="button" data-view="help">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5Z"/><path d="M8 8h8M8 12h6"/></svg>
+        <span>使用说明</span>
+      </button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="status-pill" id="servicePill"><span class="status-dot" id="serviceDot"></span><span id="serviceText">连接本地服务</span></div>
+      <div style="margin-top: 10px; color: var(--ink-secondary);">v<span id="appVersion">0.1.0</span></div>
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <div class="topbar-title">
+        <div>
+          <h1 id="pageTitle">局域网传文件</h1>
+          <div class="topbar-sub" id="pageSub">同一 Wi-Fi，浏览器打开即可互传</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn pressable tap-target" id="themeBtn" type="button" aria-label="切换暗夜模式">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5Z"/></svg>
+          <span id="themeLabel">暗夜</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-scroll scroll-contain">
+      <section class="workbench-panel" id="storePanel">
+        <div class="content-head">
+          <div>
+            <div class="eyebrow">LAN FILE DROP</div>
+            <h2 id="headline">同一 Wi-Fi，拖进来就能传。</h2>
+            <p id="subline">文件在浏览器里分片发送到本机 LanDrop 服务，完成时校验 SHA-256。</p>
+          </div>
+        </div>
+        <div class="store-grid">
+          <div class="column-left">
+            <article class="prism-glass-card hero-card">
+              <div class="prism-glass-inner card-inner">
+                <div class="card-head">
+                  <div>
+                    <div class="card-kicker">STEP 01</div>
+                    <div class="card-title">选择要发送的文件</div>
+                  </div>
+                  <div class="card-note">本机接收 · 校验完整性</div>
+                </div>
+                <div id="dropZone" class="field selectable-body" style="min-height: 118px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; border-style: dashed; cursor: pointer;">
+                  <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+                  <span>把文件拖到这里，或点击选择文件</span>
+                  <span style="color: var(--ink-muted); font-size: 12px;">单文件上限 64 MB · 分片 256 KB · SHA-256 校验</span>
+                </div>
+                <input id="fileInput" type="file" multiple style="display:none;" />
+                <div class="queue-list" id="queueList" style="margin-top: 12px;"></div>
+                <div class="progress-wrap" id="progressWrap" style="margin-top: 12px; display: none;">
+                  <div class="progress-track" style="height: 8px; border-radius: 999px; overflow: hidden; background: rgba(15,118,110,0.14);"><div class="progress-fill" id="progressFill" style="height: 100%; width: 0%; background: linear-gradient(90deg, #10b981, #34d399); transition: width 160ms ease;"></div></div>
+                  <div class="field-help" id="progressText" style="margin-top: 6px;">等待上传</div>
+                </div>
+                <div class="action-row">
+                  <button class="btn-primary pressable tap-target" id="uploadBtn" type="button">
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+                    <span id="uploadBtnLabel">开始上传</span>
+                  </button>
+                  <button class="btn-secondary pressable tap-target" id="pickBtn" type="button">选择文件</button>
+                  <button class="btn-secondary pressable tap-target" id="refreshBtn" type="button">刷新列表</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="prism-glass-card">
+              <div class="prism-glass-inner card-inner">
+                <div class="card-head">
+                  <div>
+                    <div class="card-kicker">RECEIVED</div>
+                    <div class="card-title" id="listTitle">已接收文件</div>
+                  </div>
+                  <div class="card-note" id="listHint">0 个文件</div>
+                </div>
+                <div class="result-banner" id="resultBanner">
+                  <svg class="result-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2"/></svg>
+                  <div class="result-text" id="resultText">还没有接收文件。把文件拖进来，或让同一 Wi-Fi 下的设备打开这个页面。</div>
+                </div>
+                <div class="pkg-list" id="pkgList">
+                  <div class="empty-state">正在读取接收目录…</div>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <aside class="column-right">
+            <article class="prism-glass-card hero-emerald" id="statusCard">
+              <div class="prism-glass-inner card-inner">
+                <div class="card-head">
+                  <div>
+                    <div class="card-kicker">DROP STATE</div>
+                    <div class="card-title" id="statusTitle">准备接收</div>
+                  </div>
+                  <div class="wave-cup" aria-hidden="true">
+                    <svg viewBox="0 0 80 100" width="56" height="70">
+                      <defs>
+                        <linearGradient id="cupGrad" x1="0" x2="0" y1="0" y2="1">
+                          <stop offset="0" stop-color="rgba(52,211,153,0.22)"/>
+                          <stop offset="1" stop-color="rgba(16,185,129,0.08)"/>
+                        </linearGradient>
+                      </defs>
+                      <path d="M12 18h56l-5 68a8 8 0 0 1-8 7H25a8 8 0 0 1-8-7Z" fill="url(#cupGrad)" stroke="rgba(255,255,255,0.42)"/>
+                      <path class="wave-back meniscus" d="M0 72 Q20 62 40 72 T80 72 V100 H0 Z"></path>
+                      <path class="wave-front meniscus" d="M0 78 Q20 68 40 78 T80 78 V100 H0 Z"></path>
+                    </svg>
+                  </div>
+                </div>
+                <div class="status-hero-top">
+                  <div>
+                    <div class="status-hero-value odometer" id="installedBig">0</div>
+                    <div class="status-hero-sub">个文件已接收</div>
+                  </div>
+                  <div class="status-stats">
+                    <div class="status-number" id="repoCount">0 B</div>
+                    <div class="status-number-label">已接收总大小</div>
+                  </div>
+                </div>
+                <div class="status-hero-top" style="margin-top: 14px;">
+                  <div class="done-stamp" id="doneStamp">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+                    <span id="doneStampText">完成于</span>
+                  </div>
+                  <div class="card-note" id="statusNote">本地运行</div>
+                </div>
+              </div>
+            </article>
+
+            <article class="prism-glass-card">
+              <div class="prism-glass-inner card-inner">
+                <div class="card-head">
+                  <div>
+                    <div class="card-kicker">ACTIVITY</div>
+                    <div class="card-title">操作记录</div>
+                  </div>
+                </div>
+                <div class="log-list scroll-contain" id="logList">
+                  <div class="log-row"><span class="log-time">--:--</span><span class="log-msg">等待第一次操作</span></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="prism-glass-card">
+              <div class="prism-glass-inner card-inner">
+                <div class="card-head">
+                  <div>
+                    <div class="card-kicker">LOCAL FACTS</div>
+                    <div class="card-title">本机信息</div>
+                  </div>
+                </div>
+                <div class="facts-list">
+                  <div class="fact-row"><span>接收目录</span><span id="repoFact">未读取</span></div>
+                  <div class="fact-row"><span>服务地址</span><span id="packagesFact">未读取</span></div>
+                  <div class="fact-row"><span>本机名称</span><span id="updateFact">未读取</span></div>
+                  <div class="fact-row"><span>校验方式</span><span>SHA-256</span></div>
+                </div>
+              </div>
+            </article>
+          </aside>
+        </div>
+        <div class="footer-note">LanDrop · 由 Chronospp 构建的局域网文件传输工具</div>
+      </section>
+
+      <section class="help-panel" id="helpPanel">
+        <div class="content-head">
+          <div>
+            <div class="eyebrow">GUIDE</div>
+            <h2>同一网络里的设备，打开地址就能互传。</h2>
+            <p>服务运行在这台电脑上；同一 Wi-Fi 的手机、平板或另一台电脑用浏览器打开本机局域网地址即可。</p>
+          </div>
+        </div>
+        <div class="help-grid">
+          <div class="help-step">
+            <div class="help-step-index">01 · CONNECT</div>
+            <h3>确认在同一个网络</h3>
+            <p>服务默认监听 8792 端口。同一 Wi-Fi 下的设备打开这台电脑的局域网 IP 地址（例如 http://192.168.1.20:8792）即可进入同一个页面。</p>
+          </div>
+          <div class="help-step">
+            <div class="help-step-index">02 · DROP</div>
+            <h3>拖入文件并开始上传</h3>
+            <p>浏览器把文件按 256 KB 分片发送，服务端逐片追加到暂存文件；单文件上限 64 MB。上传中断后可点击“继续上传”，服务端会按已收到的分片继续；刷新页面后重新选择同一个文件也能续传。</p>
+          </div>
+          <div class="help-step">
+            <div class="help-step-index">03 · VERIFY</div>
+            <h3>SHA-256 校验后落盘</h3>
+            <p>浏览器先计算文件 SHA-256，服务端在全部片段收齐后重新计算并比对；一致才改名保存，不一致则删除暂存并报错。</p>
+          </div>
+        </div>
+        <div class="footer-note">LanDrop · 由 Chronospp 构建的本地工具</div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="detailShell" id="detailShell" aria-hidden="true">
+  <div class="detail-inner-content">
+    <div class="detail-head">
+      <div>
+        <div class="detail-kicker">FILE DETAIL</div>
+        <div class="detail-title" id="detailTitle">文件</div>
+      </div>
+      <button class="detail-close pressable tap-target" id="detailClose" type="button" aria-label="关闭详情">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="detail-body" id="detailBody"></div>
+    <div class="detail-actions" id="detailActions"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MAX_FILE_SIZE = 64 * 1024 * 1024;
+const CHUNK_SIZE = 256 * 1024;
+const state = {
+  files: [],
+  queue: [],
+  uploading: false,
+  currentUpload: null,
+  health: null,
+  resumeSession: null,
+  detailSource: null,
+  detailPkg: null
+};
+
+function esc(value) {
+  return String(value == null ? "" : value)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function nowTime() {
+  const d = new Date();
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+function fmtBytes(n) {
+  const v = Number(n) || 0;
+  if (v < 1024) return v + " B";
+  if (v < 1024 * 1024) return (v / 1024).toFixed(1) + " KB";
+  return (v / 1024 / 1024).toFixed(1) + " MB";
+}
+function fmtTime(ts) {
+  const n = Number(ts);
+  if (!n) return "—";
+  const d = new Date(n * 1000);
+  if (isNaN(d.getTime())) return "—";
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+function log(message, kind = "") {
+  const list = $("logList");
+  const row = document.createElement("div");
+  row.className = "log-row " + kind;
+  const time = document.createElement("span");
+  time.className = "log-time";
+  time.textContent = nowTime();
+  const msg = document.createElement("span");
+  msg.className = "log-msg";
+  msg.textContent = message;
+  row.append(time, msg);
+  list.prepend(row);
+}
+function banner(kind, text) {
+  const el = $("resultBanner");
+  el.className = "result-banner " + (kind || "");
+  $("resultText").textContent = text;
+}
+function toast(text) {
+  const el = $("toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove("show"), 2200);
+}
+function setService(ok, text) {
+  $("serviceDot").className = "status-dot" + (ok ? "" : " error");
+  $("serviceText").textContent = text;
+}
+function markDone(text) {
+  $("doneStampText").textContent = "完成于 " + nowTime() + (text ? " · " + text : "");
+  const stamp = $("doneStamp");
+  stamp.classList.remove("show");
+  void stamp.offsetWidth;
+  stamp.classList.add("show");
+  const card = $("statusCard");
+  if (reducedMotion) return;
+  for (let i = 0; i < 7; i++) {
+    const dot = document.createElement("span");
+    dot.className = "sparkle";
+    const angle = (Math.PI * 2 * i) / 7;
+    const dist = 34 + (i % 2) * 16;
+    dot.style.setProperty("--sx", Math.cos(angle) * dist + "px");
+    dot.style.setProperty("--sy", Math.sin(angle) * dist + "px");
+    dot.style.left = (52 + Math.cos(angle) * 12) + "px";
+    dot.style.top = (62 + Math.sin(angle) * 12) + "px";
+    card.appendChild(dot);
+    setTimeout(() => dot.remove(), 760);
+  }
+}
+function launchDroplet(fromEl, toEl, done) {
+  if (reducedMotion || !fromEl || !toEl) {
+    if (done) done();
+    return;
+  }
+  const a = fromEl.getBoundingClientRect();
+  const b = toEl.getBoundingClientRect();
+  const sx = a.left + a.width / 2, sy = a.top + a.height / 2;
+  const ex = b.left + b.width / 2, ey = b.top + b.height / 2;
+  const dot = document.createElement("div");
+  dot.className = "flight-drop";
+  document.body.appendChild(dot);
+  const t0 = performance.now();
+  const dur = 420;
+  function tick(now) {
+    const t = Math.min(1, (now - t0) / dur);
+    const e = t * t * (3 - 2 * t);
+    const x = sx + (ex - sx) * e;
+    const y = sy + (ey - sy) * e - Math.sin(t * Math.PI) * 84;
+    const stretch = 1 + Math.sin(t * Math.PI) * 0.42;
+    dot.style.transform = `translate(${x - 8}px, ${y - 8}px) scaleX(${stretch}) scaleY(${1 / Math.sqrt(stretch)})`;
+    if (t < 1) requestAnimationFrame(tick);
+    else {
+      dot.remove();
+      if (done) done();
+    }
+  }
+  requestAnimationFrame(tick);
+}
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const data = await res.json();
+  if (!res.ok || data.ok === false) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
+// SHA-256 纯 JS 回退：局域网 http:// 下 crypto.subtle 不可用时仍能校验
+const SHA_K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+];
+function sha256Bytes(bytes) {
+  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const l = bytes.length;
+  const total = Math.ceil((l + 9) / 64) * 64;
+  const data = new Uint8Array(total);
+  data.set(bytes);
+  data[l] = 0x80;
+  const view = new DataView(data.buffer);
+  const bitLen = l * 8;
+  view.setUint32(total - 8, Math.floor(bitLen / 0x100000000));
+  view.setUint32(total - 4, bitLen >>> 0);
+  const w = new Uint32Array(64);
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3);
+      const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+  }
+  return H.map((x) => x.toString(16).padStart(8, "0")).join("");
+}
+async function sha256Hex(buffer) {
+  try {
+    if (window.crypto && window.crypto.subtle) {
+      const digest = await window.crypto.subtle.digest("SHA-256", buffer);
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch (err) {}
+  return sha256Bytes(new Uint8Array(buffer));
+}
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || "");
+      const idx = text.indexOf(",");
+      resolve(idx >= 0 ? text.slice(idx + 1) : "");
+    };
+    reader.onerror = () => reject(new Error("读取文件分片失败"));
+    reader.readAsDataURL(blob);
+  });
+}
+function renderQueue() {
+  const list = $("queueList");
+  if (!state.queue.length) {
+    list.innerHTML = "";
+    return;
+  }
+  list.innerHTML = state.queue.map((item, idx) => `<div class="detail-line" style="padding:6px 0;"><span>${esc(item.file.name)}</span><span>${esc(fmtBytes(item.file.size))}${item.uploadId ? " · 待续传" : ""} <button class="btn-mini pressable tap-target" type="button" data-remove="${idx}">移除</button></span></div>`).join("");
+}
+function updateUploadButton() {
+  const label = state.queue.some((item) => item.uploadId) ? "继续上传" : "开始上传";
+  const el = $("uploadBtnLabel");
+  if (el) el.textContent = label;
+}
+function pickFiles(fileList) {
+  const incoming = Array.from(fileList || []);
+  let added = 0;
+  for (const f of incoming) {
+    if (f.size > MAX_FILE_SIZE) {
+      banner("error", "文件超过 64 MB 上限：" + f.name);
+      log("拒绝过大文件：" + f.name, "error");
+    } else {
+      state.queue.push({ file: f });
+      added++;
+    }
+  }
+  renderQueue();
+  updateUploadButton();
+  if (added) {
+    banner("ok", "已选择 " + state.queue.length + " 个文件，点击“开始上传”。");
+    log("选择文件：" + incoming.map((f) => f.name).join("、"));
+  }
+}
+function setProgress(percent, text) {
+  $("progressWrap").style.display = "block";
+  $("progressFill").style.width = Math.max(0, Math.min(100, percent)) + "%";
+  $("progressText").textContent = text;
+}
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+async function findResumeTarget(item, file, hash) {
+  const candidates = [];
+  if (item.uploadId) candidates.push(item.uploadId);
+  if (state.resumeSession && state.resumeSession.name === file.name && state.resumeSession.size === file.size && state.resumeSession.sha256 === hash) {
+    candidates.push(state.resumeSession.id);
+  }
+  for (const cid of candidates) {
+    try {
+      const st = await api("/api/upload/status/" + encodeURIComponent(cid));
+      if (st.name === file.name && st.size === file.size && st.sha256 === hash) return st;
+    } catch (err) {}
+  }
+  return null;
+}
+async function sendChunkWithRetry(id, index, data, totalChunks) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await api("/api/upload/chunk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, index, data })
+      });
+    } catch (err) {
+      lastErr = err;
+      try {
+        const st = await api("/api/upload/status/" + encodeURIComponent(id));
+        if (st.next_index > index) {
+          return { ok: true, next_index: st.next_index, received_bytes: st.received_bytes, total_chunks: st.total_chunks, resumed: true };
+        }
+      } catch (statusErr) {}
+      if (attempt < 2) await sleepMs(250 * (attempt + 1));
+    }
+  }
+  throw lastErr || new Error("分片发送失败");
+}
+async function uploadOne(item) {
+  const file = item.file;
+  const buffer = await file.arrayBuffer();
+  const hash = await sha256Hex(buffer);
+  setProgress(0, "准备上传 " + file.name + "（" + fmtBytes(file.size) + "）");
+  let init = await findResumeTarget(item, file, hash);
+  if (init) {
+    item.uploadId = init.id;
+    state.currentUpload = { id: init.id, total: init.total_chunks, name: file.name };
+    state.resumeSession = { id: init.id, name: file.name, size: file.size, sha256: hash };
+    localStorage.setItem("landrop-resume", JSON.stringify(state.resumeSession));
+    setProgress(init.total_chunks ? (init.next_index / init.total_chunks) * 100 : 0, "续传 " + file.name + " · 从第 " + (init.next_index + 1) + " / " + init.total_chunks + " 片继续");
+    log("续传上传：" + file.name + "（从第 " + (init.next_index + 1) + " 片开始）");
+  } else {
+    init = await api("/api/upload/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: file.name, size: file.size, sha256: hash, chunk_size: CHUNK_SIZE })
+    });
+    init.next_index = 0;
+    item.uploadId = init.id;
+    state.currentUpload = { id: init.id, total: init.total_chunks, name: file.name };
+    state.resumeSession = { id: init.id, name: file.name, size: file.size, sha256: hash };
+    localStorage.setItem("landrop-resume", JSON.stringify(state.resumeSession));
+  }
+  const chunkSize = init.chunk_size || CHUNK_SIZE;
+  let completed = init.next_index || 0;
+  for (let i = completed; i < init.total_chunks; i++) {
+    const start = i * chunkSize;
+    const end = Math.min(file.size, start + chunkSize);
+    const b64 = await blobToBase64(file.slice(start, end));
+    const res = await sendChunkWithRetry(init.id, i, b64, init.total_chunks);
+    completed = res.next_index !== undefined ? res.next_index : init.total_chunks;
+    const percent = init.total_chunks ? (completed / init.total_chunks) * 100 : 100;
+    setProgress(percent, "上传 " + file.name + " · 分片 " + completed + " / " + init.total_chunks + " · SHA-256 " + hash.slice(0, 12) + "…");
+  }
+  state.currentUpload = null;
+  item.uploadId = null;
+  state.resumeSession = null;
+  localStorage.removeItem("landrop-resume");
+  setProgress(100, "已上传并校验：" + file.name);
+  log("上传完成：" + file.name + " · SHA-256 " + hash.slice(0, 12) + "…", "ok");
+  return init;
+}
+async function uploadQueue() {
+  if (state.uploading) return;
+  if (!state.queue.length) {
+    banner("error", "还没有选择文件。先拖入或选择要发送的文件。");
+    return;
+  }
+  state.uploading = true;
+  $("uploadBtn").disabled = true;
+  $("statusTitle").textContent = "正在上传";
+  $("statusNote").textContent = "逐片发送中…";
+  let okCount = 0;
+  try {
+    for (const item of state.queue) {
+      await uploadOne(item);
+      okCount++;
+    }
+    state.queue = [];
+    renderQueue();
+    updateUploadButton();
+    banner("ok", "上传完成并校验通过：" + okCount + " 个文件");
+    markDone("校验完成");
+    launchDroplet($("uploadBtn"), $("statusCard"));
+    await loadFiles();
+  } catch (err) {
+    banner("error", "上传中断：" + err.message + "。已保留上传会话，点击“继续上传”从已完成分片继续。");
+    log("上传中断：" + err.message, "error");
+    state.currentUpload = null;
+    renderQueue();
+    updateUploadButton();
+    setProgress(0, "上传中断，可点击“继续上传”续传");
+  } finally {
+    state.uploading = false;
+    $("uploadBtn").disabled = false;
+    updateUploadButton();
+  }
+}
+function renderFiles() {
+  const list = $("pkgList");
+  $("listHint").textContent = state.files.length + " 个文件";
+  list.innerHTML = "";
+  if (!state.files.length) {
+    list.innerHTML = `<div class="empty-state">还没有接收文件。<br />把文件拖进来，或让同一 Wi-Fi 下的设备打开这个页面。</div>`;
+    return;
+  }
+  for (const item of state.files) {
+    const card = document.createElement("article");
+    card.className = "pkg-card pressable";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", "查看 " + item.name + " 详情");
+    const href = "/api/download/" + encodeURIComponent(item.stored_name);
+    card.innerHTML = `<div class="pkg-inner">
+      <div class="pkg-head">
+        <div>
+          <div class="pkg-name">${esc(item.name)}</div>
+          <div class="pkg-import">${esc(item.stored_name)} · ${esc(fmtBytes(item.size))} · ${esc(fmtTime(item.uploaded_at))}</div>
+        </div>
+        <span class="badge installed">SHA-256 已校验</span>
+      </div>
+      <div class="pkg-desc">${esc(item.sha256)}</div>
+      <div class="pkg-meta"><span>${esc(item.chunks)} 个分片</span><span>${esc(fmtBytes(item.chunk_size))} / 片</span><span>本机接收</span></div>
+      <div class="pkg-actions">
+        <a class="btn-mini pressable tap-target" href="${href}" download="${esc(item.name)}">下载</a>
+        <button class="btn-mini pressable tap-target" type="button" data-action="detail">详情</button>
+        <button class="btn-mini pressable tap-target" type="button" data-action="delete">删除</button>
+      </div>
+    </div>`;
+    card.addEventListener("click", (ev) => {
+      const actionEl = ev.target.closest("[data-action]");
+      if (actionEl) {
+        ev.stopPropagation();
+        if (actionEl.dataset.action === "delete") deleteFile(item);
+        else openDetail(card, item);
+        return;
+      }
+      if (ev.target.closest("a")) return;
+      openDetail(card, item);
+    });
+    card.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        openDetail(card, item);
+      }
+    });
+    list.appendChild(card);
+  }
+}
+async function loadFiles() {
+  try {
+    const data = await api("/api/files");
+    state.files = data.files || [];
+    renderFiles();
+    $("installedBig").textContent = String(data.count || 0);
+    $("repoCount").textContent = fmtBytes(data.total_bytes || 0);
+    $("statusTitle").textContent = state.uploading ? "正在上传" : (data.count ? "接收就绪" : "准备接收");
+    $("statusNote").textContent = data.count ? ("已接收 " + data.count + " 个文件") : "本地运行";
+    if (!state.uploading && data.count) banner("ok", "接收目录里已有 " + data.count + " 个文件，可下载或查看详情。");
+  } catch (err) {
+    banner("error", "读取接收列表失败：" + err.message);
+    log("读取接收列表失败：" + err.message, "error");
+  }
+}
+async function deleteFile(item) {
+  try {
+    await api("/api/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file: item.stored_name })
+    });
+    toast("已删除 " + item.name);
+    log("删除文件：" + item.name);
+    await loadFiles();
+  } catch (err) {
+    banner("error", "删除失败：" + err.message);
+    log("删除失败：" + err.message, "error");
+  }
+}
+function renderDetail(item) {
+  $("detailTitle").textContent = item.name;
+  const rows = [
+    ["原始文件名", item.name],
+    ["保存文件名", item.stored_name],
+    ["大小", fmtBytes(item.size)],
+    ["SHA-256", item.sha256],
+    ["分片", item.chunks + " 片 · " + fmtBytes(item.chunk_size) + " / 片"],
+    ["接收时间", fmtTime(item.uploaded_at)],
+    ["校验状态", item.verified ? "已通过" : "未校验"]
+  ];
+  $("detailBody").innerHTML = rows.map(([k, v]) => `<div class="detail-line"><span>${esc(k)}</span><span class="selectable-body">${esc(v)}</span></div>`).join("");
+  $("detailActions").innerHTML = `<button class="btn-mini primary pressable tap-target" type="button" data-action="copy">复制下载链接</button>`;
+}
+function openDetail(card, item) {
+  const shell = $("detailShell");
+  const from = card.getBoundingClientRect();
+  const to = shell.getBoundingClientRect();
+  const dx = from.left - to.left, dy = from.top - to.top;
+  const sx = from.width / Math.max(1, to.width), sy = from.height / Math.max(1, to.height);
+  renderDetail(item);
+  state.detailSource = card;
+  state.detailPkg = item;
+  shell.style.transition = "none";
+  shell.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+  shell.style.opacity = "0";
+  shell.style.visibility = "visible";
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      shell.style.transition = "";
+      shell.style.transform = "translate(0, 0) scale(1, 1)";
+      shell.style.opacity = "1";
+      shell.classList.add("is-open");
+      shell.setAttribute("aria-hidden", "false");
+    });
+  });
+}
+function closeDetail() {
+  const shell = $("detailShell");
+  const source = state.detailSource;
+  if (source && source.isConnected) {
+    const from = source.getBoundingClientRect();
+    const to = shell.getBoundingClientRect();
+    const dx = from.left - to.left, dy = from.top - to.top;
+    const sx = from.width / Math.max(1, to.width), sy = from.height / Math.max(1, to.height);
+    shell.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+    shell.style.opacity = "0";
+  }
+  shell.classList.remove("is-open");
+  shell.setAttribute("aria-hidden", "true");
+  setTimeout(() => {
+    if (!shell.classList.contains("is-open")) shell.style.visibility = "hidden";
+  }, reducedMotion ? 0 : 210);
+  state.detailSource = null;
+  state.detailPkg = null;
+}
+async function copyDownloadLink() {
+  if (!state.detailPkg) return;
+  const link = location.origin + "/api/download/" + encodeURIComponent(state.detailPkg.stored_name);
+  try {
+    await navigator.clipboard.writeText(link);
+    toast("已复制下载链接");
+  } catch (err) {
+    toast("复制失败，请手动复制地址栏中的下载链接");
+  }
+}
+async function loadHealth() {
+  try {
+    const data = await api("/api/health");
+    state.health = data;
+    $("appVersion").textContent = data.version;
+    $("repoFact").textContent = data.dir;
+    $("packagesFact").textContent = location.origin;
+    $("updateFact").textContent = data.name;
+    setService(true, "本地服务已连接");
+    await loadFiles();
+    const raw = localStorage.getItem("landrop-resume");
+    if (raw) {
+      try {
+        const saved = JSON.parse(raw);
+        const st = await api("/api/upload/status/" + encodeURIComponent(saved.id));
+        state.resumeSession = { id: st.id, name: st.name, size: st.size, sha256: st.sha256 };
+        banner("ok", "发现未完成上传：" + st.name + "（" + st.next_index + " / " + st.total_chunks + " 片已收），重新选择同一个文件后会自动续传。");
+        log("发现未完成上传：" + st.name + "（" + st.next_index + "/" + st.total_chunks + "）");
+        setProgress(st.total_chunks ? (st.next_index / st.total_chunks) * 100 : 0, "未完成上传：" + st.name + " · 等待重新选择文件续传");
+      } catch (e) {
+        localStorage.removeItem("landrop-resume");
+        state.resumeSession = null;
+      }
+    }
+  } catch (err) {
+    setService(false, "服务不可用");
+    banner("error", "无法连接本地服务：" + err.message);
+    log("健康检查失败：" + err.message, "error");
+  }
+}
+function initTheme() {
+  const saved = localStorage.getItem("landrop-theme");
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = saved ? saved === "dark" : prefersDark;
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("themeLabel").textContent = dark ? "日光" : "暗夜";
+  $("themeBtn").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("landrop-theme", next);
+    $("themeLabel").textContent = next === "dark" ? "日光" : "暗夜";
+  });
+}
+function initNav() {
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const view = btn.dataset.view;
+      document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b === btn));
+      $("storePanel").classList.toggle("hidden", view === "help");
+      $("helpPanel").classList.toggle("show", view === "help");
+      if (view !== "help") {
+        $("pageTitle").textContent = "局域网传文件";
+        $("pageSub").textContent = "同一 Wi-Fi，浏览器打开即可互传";
+      } else {
+        $("pageTitle").textContent = "使用说明";
+        $("pageSub").textContent = "连接、分片上传与 SHA-256 校验";
+      }
+    });
+  });
+}
+function initSplash() {
+  const splash = $("launchSplash");
+  const delay = reducedMotion ? 120 : 860;
+  setTimeout(() => splash.classList.add("is-gone"), delay);
+}
+function init() {
+  initTheme();
+  initNav();
+  initSplash();
+  const dropZone = $("dropZone");
+  const fileInput = $("fileInput");
+  $("pickBtn").addEventListener("click", () => fileInput.click());
+  dropZone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    pickFiles(fileInput.files);
+    fileInput.value = "";
+  });
+  dropZone.addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+    dropZone.style.borderColor = "rgba(16,185,129,0.72)";
+  });
+  dropZone.addEventListener("dragleave", () => {
+    dropZone.style.borderColor = "";
+  });
+  dropZone.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    dropZone.style.borderColor = "";
+    pickFiles(ev.dataTransfer ? ev.dataTransfer.files : []);
+  });
+  $("uploadBtn").addEventListener("click", uploadQueue);
+  $("refreshBtn").addEventListener("click", loadFiles);
+  $("queueList").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-remove]");
+    if (!btn || state.uploading) return;
+    const idx = Number(btn.dataset.remove);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= state.queue.length) return;
+    const item = state.queue[idx];
+    state.queue.splice(idx, 1);
+    renderQueue();
+    updateUploadButton();
+    if (item.uploadId) {
+      api("/api/upload/abort", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.uploadId })
+      }).catch(() => {});
+    }
+  });
+  $("detailClose").addEventListener("click", closeDetail);
+  $("detailActions").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-action]");
+    if (btn && btn.dataset.action === "copy") copyDownloadLink();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDetail();
+  });
+  loadHealth();
+}
+init();
+</script>
+</body>
+</html>
