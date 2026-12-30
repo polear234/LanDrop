@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const mode = process.env.LANDROP_MODE || "cbe";
-const exe = path.join(root, "landrop.exe");
+const exe = process.env.APP_EXE || path.join(root, process.platform === "win32" ? "landrop.exe" : "landrop");
 const chpp = process.env.CHPP || path.resolve(root, "../../chronos/chpp.exe");
 const port = Number(process.env.LANDROP_PORT || (mode === "interpreter" ? 18789 : 18788));
 let base = `http://127.0.0.1:${port}`;
