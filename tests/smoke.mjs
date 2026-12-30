@@ -251,6 +251,7 @@ try {
   assert(finalHealth.ok && finalHealth.files === 2 && finalHealth.active_uploads === 0, "health after resume mismatch: " + JSON.stringify(finalHealth));
 
   // Upload session TTL cleanup: idle sessions expire, chunks extend the deadline, restart also cleans up.
+  // TTL 设成 1 秒，sleep 都是硬等，机器很慢的时候别把断言放宽成 0。
   server.kill();
   await sleep(300);
   const ttlPort = port + 100;

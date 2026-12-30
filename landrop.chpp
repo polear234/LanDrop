@@ -11,6 +11,9 @@
 //   LANDROP_DIR    接收目录，默认 received
 //   LANDROP_NAME   本机显示名，默认 LanDrop
 //   LANDROP_UPLOAD_TTL  未完成上传会话的闲置超时秒数，默认 3600
+//
+// 落盘文件名只留 ASCII：CBE 在 Windows 上用窄字符 API，中文文件名会变乱码。
+// 原始名字还在元数据里，下载时用的是落盘名。
 
 import "server"
 import "json"
@@ -190,6 +193,7 @@ fn loadUploads() {
         for u in parsed["uploads"] {
             make id = str(u["id"])
             make part = fs.join(partsDir(), id + ".part")
+            // 0.2.0 的老会话没有 updated_at，cleanup 里会回退到 created_at。
             if len(id) > 0 && fs.exists(part) && !fs.isDir(part) {
                 u["part"] = part
                 try {
@@ -204,6 +208,8 @@ fn loadUploads() {
 }
 
 fn sanitizeName(raw) {
+    // 只留 ASCII，中文/空格一律换成 _。不是不想支持，是 CBE 在 Windows 上
+    // 处理非 ASCII 路径会出幺蛾子，先这样最省心。
     make base = fs.base(str(raw))
     make allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
     make out = ""
@@ -296,6 +302,8 @@ fn uploadLastSeen(u) {
 }
 
 fn cleanupExpiredUploads() {
+    // 每个过期会话都 dropUpload 一次，里面会 saveUploads；会话多的话有点浪费，
+    // 不过正常也就几个，先不攒批处理了。
     make nowTs = now()
     make expired = []
     for id in keys(STATE["uploads"]) {
@@ -371,6 +379,8 @@ server.getx("/api/health", fn(ctx) {
     }
     make active = 0
     for id in keys(STATE["uploads"]) {
+        // 这语言里 dict 键设成 nil 之后 keys() 还会把它列出来，所以必须判空；
+        // 别手贱改成 len(keys(STATE["uploads"]))。
         if STATE["uploads"][id] != nil {
             active = active + 1
         }
@@ -488,7 +498,8 @@ server.postx("/api/upload/chunk", fn(ctx) {
         return apiErr(400, "base64 解码失败")
     }
     make expectedLen = chunkExpected(u, index)
-    // Chronospp 的 len(字符串) 按 UTF-8 rune 计数，二进制分片必须按 base64 编码长度校验字节数。
+    // len(字符串) 按 UTF-8 rune 算，不是字节数！直接拿 len(decoded) 校验二进制分片
+    // 会被非法 UTF-8/中文坑死，只能按 base64 编码后的长度反推。别改回去，踩过一次。
     make expectedEncoded = ((expectedLen + 2) / 3) * 4
     if len(encoded) != expectedEncoded {
         return apiErr(400, "分片长度错误：期望 " + str(expectedLen) + " 字节（base64 长度 " + str(expectedEncoded) + "），收到 base64 长度 " + str(len(encoded)))
@@ -525,6 +536,7 @@ server.postx("/api/upload/abort", fn(ctx) {
     if body == nil {
         return apiErr(400, "请求体不是合法 JSON")
     }
+    // 重复 abort 不存在的 id 也当成功，前端重试/移除队列时省得报错。
     dropUpload(textField(body, "id"))
     return apiOk({"ok": true})
 })
