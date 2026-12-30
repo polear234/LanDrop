@@ -54,6 +54,12 @@ chpp cbe landrop.chpp -o landrop.exe
 | `LANDROP_NAME` | `LanDrop` | 页面显示的本机名称 |
 | `LANDROP_UPLOAD_TTL` | `3600` | 未完成上传会话的闲置超时秒数（最小 1；非法或小于 1 回退默认值） |
 
+### 安装包（Releases）
+
+- Windows：`landrop-<版本>-windows-amd64.msi`（安装到 `Program Files\LanDrop`，自动把安装目录加入系统 PATH）、portable `.zip` 与独立 `landrop.exe`。
+- Linux：`landrop_<版本>_amd64.deb` / `_arm64.deb`（wrapper 安装到 `/usr/local/bin/landrop`，二进制在 `/usr/local/lib/landrop`，UI 在 `/usr/share/landrop/ui`）与 linux `.tar.gz`；`landrop` 命令直接在 PATH 中。
+- 发布由 GitHub Actions 在 tag 推送时构建，并在 Windows/Linux 上分别跑 CBE 与解释器 smoke。
+
 ## API
 
 | 方法 | 路径 | 请求体 | 说明 |
