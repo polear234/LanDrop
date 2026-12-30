@@ -10,6 +10,7 @@
 //   LANDROP_UI     UI 目录，默认 ui
 //   LANDROP_DIR    接收目录，默认 received
 //   LANDROP_NAME   本机显示名，默认 LanDrop
+//   LANDROP_UPLOAD_TTL  未完成上传会话的闲置超时秒数，默认 3600
 
 import "server"
 import "json"
@@ -17,15 +18,17 @@ import "fs"
 import "os"
 import "crypto"
 
-const APP_VERSION = "0.2.0"
+const APP_VERSION = "0.3.0"
 const DEFAULT_PORT = 8792
+const DEFAULT_UPLOAD_TTL = 3600
 const MAX_FILE_SIZE = 67108864
 const MAX_CHUNK_SIZE = 262144
 const MAX_CHUNKS = 8192
 
 make STATE = {
     "files": [],
-    "uploads": json.parse("{}")
+    "uploads": json.parse("{}"),
+    "expired_uploads": 0
 }
 
 fn envText(name, fallback) {
@@ -49,7 +52,24 @@ fn loadPort() {
     return p
 }
 
+fn loadUploadTtl() {
+    make ttl = DEFAULT_UPLOAD_TTL
+    make t = os.getenv("LANDROP_UPLOAD_TTL")
+    if len(t) > 0 {
+        try {
+            ttl = int(t)
+        } catch (e) {
+            ttl = DEFAULT_UPLOAD_TTL
+        }
+    }
+    if ttl < 1 {
+        ttl = DEFAULT_UPLOAD_TTL
+    }
+    return ttl
+}
+
 make PORT = loadPort()
+make UPLOAD_TTL = loadUploadTtl()
 make UI_DIR = envText("LANDROP_UI", "ui")
 make DATA_DIR = envText("LANDROP_DIR", "received")
 make DEVICE_NAME = envText("LANDROP_NAME", "LanDrop")
@@ -260,6 +280,40 @@ fn dropUpload(id) {
     saveUploads()
 }
 
+fn uploadLastSeen(u) {
+    make v = u["updated_at"]
+    if v == nil {
+        v = u["created_at"]
+    }
+    if v == nil {
+        return 0
+    }
+    try {
+        return float(v)
+    } catch (e) {
+        return 0
+    }
+}
+
+fn cleanupExpiredUploads() {
+    make nowTs = now()
+    make expired = []
+    for id in keys(STATE["uploads"]) {
+        if STATE["uploads"][id] != nil {
+            make u = STATE["uploads"][id]
+            make last = uploadLastSeen(u)
+            if last <= 0 || nowTs - last > float(UPLOAD_TTL) {
+                expired.push(str(id))
+            }
+        }
+    }
+    for id in expired {
+        dropUpload(id)
+        STATE["expired_uploads"] = int(STATE["expired_uploads"]) + 1
+    }
+    return len(expired)
+}
+
 fn chunkExpected(u, index) {
     if index < int(u["total_chunks"]) - 1 {
         return int(u["chunk_size"])
@@ -307,8 +361,10 @@ fn finalizeUpload(id) {
 
 loadFiles()
 loadUploads()
+cleanupExpiredUploads()
 
 server.getx("/api/health", fn(ctx) {
+    cleanupExpiredUploads()
     make total = 0
     for f in STATE["files"] {
         total = total + int(f["size"])
@@ -329,12 +385,15 @@ server.getx("/api/health", fn(ctx) {
         "files": len(STATE["files"]),
         "total_bytes": total,
         "active_uploads": active,
+        "upload_ttl_seconds": UPLOAD_TTL,
+        "expired_uploads": STATE["expired_uploads"],
         "max_file_size": MAX_FILE_SIZE,
         "max_chunk_size": MAX_CHUNK_SIZE
     })
 })
 
 server.postx("/api/upload/init", fn(ctx) {
+    cleanupExpiredUploads()
     make body = parseBody(ctx)
     if body == nil {
         return apiErr(400, "请求体不是合法 JSON")
@@ -384,7 +443,8 @@ server.postx("/api/upload/init", fn(ctx) {
         "next_index": 0,
         "received_bytes": 0,
         "part": part,
-        "created_at": now()
+        "created_at": now(),
+        "updated_at": now()
     }
     saveUploads()
     return apiOk({
@@ -394,11 +454,13 @@ server.postx("/api/upload/init", fn(ctx) {
         "stored_name": stored,
         "size": size,
         "chunk_size": chunkSize,
-        "total_chunks": totalChunks
+        "total_chunks": totalChunks,
+        "ttl_seconds": UPLOAD_TTL
     })
 })
 
 server.postx("/api/upload/chunk", fn(ctx) {
+    cleanupExpiredUploads()
     make body = parseBody(ctx)
     if body == nil {
         return apiErr(400, "请求体不是合法 JSON")
@@ -438,6 +500,7 @@ server.postx("/api/upload/chunk", fn(ctx) {
     }
     u["next_index"] = index + 1
     u["received_bytes"] = int(u["received_bytes"]) + expectedLen
+    u["updated_at"] = now()
     STATE["uploads"][id] = u
     saveUploads()
     if int(u["next_index"]) >= int(u["total_chunks"]) {
@@ -457,6 +520,7 @@ server.postx("/api/upload/chunk", fn(ctx) {
 })
 
 server.postx("/api/upload/abort", fn(ctx) {
+    cleanupExpiredUploads()
     make body = parseBody(ctx)
     if body == nil {
         return apiErr(400, "请求体不是合法 JSON")
@@ -466,6 +530,7 @@ server.postx("/api/upload/abort", fn(ctx) {
 })
 
 server.getx("/api/upload/status/:id", fn(ctx) {
+    cleanupExpiredUploads()
     make id = ""
     make params = ctx["params"]
     if params != nil && params["id"] != nil {

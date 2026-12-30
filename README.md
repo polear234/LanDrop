@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  Chronospp Apps · LanDrop
+  LanDrop · 局域网文件互传
 </p>
 
 ---
@@ -20,6 +20,7 @@ LanDrop 是一个运行在本机的局域网文件互传工具。服务用 Chron
 
 - **分片上传** — `POST /api/upload/init` 建立上传会话，`POST /api/upload/chunk` 按顺序提交 base64 分片；分片大小、序号、长度都做校验。
 - **断点续传** — 上传会话与已收分片落盘到 `received/.landrop-uploads.json` 与 `received/.parts/`，服务重启后仍可继续；`GET /api/upload/status/:id` 查询已收分片数与下一个 index。UI 中断后点击“继续上传”即可续传，刷新页面后重新选择同名文件也会自动匹配会话。
+- **上传会话 TTL 清理** — 未完成上传默认闲置 3600 秒后自动清理（`LANDROP_UPLOAD_TTL` 可改）；每次收到分片会刷新 `updated_at`，启动服务、健康检查和上传相关请求都会触发清理，过期会话的暂存分片与登记项会被移除。
 - **分片重试** — UI 每个分片最多自动重试 3 次；若响应丢失但服务端已收到该分片，会查询状态并按最新 `next_index` 继续，不重复写入。
 - **SHA-256 校验** — 浏览器端（WebCrypto，局域网 HTTP 下自动回退纯 JS 实现）先算哈希；服务端在最后一片到达后校验，通过才落盘。
 - **接收列表与下载** — `GET /api/files` 列出已接收文件；`GET /api/download/:name` 返回原始字节流；`POST /api/delete` 删除文件。
@@ -51,14 +52,15 @@ chpp cbe landrop.chpp -o landrop.exe
 | `LANDROP_UI` | `ui` | 静态 UI 目录 |
 | `LANDROP_DIR` | `received` | 接收文件目录与索引位置 |
 | `LANDROP_NAME` | `LanDrop` | 页面显示的本机名称 |
+| `LANDROP_UPLOAD_TTL` | `3600` | 未完成上传会话的闲置超时秒数（最小 1；非法或小于 1 回退默认值） |
 
 ## API
 
 | 方法 | 路径 | 请求体 | 说明 |
 |---|---|---|---|
-| GET | `/api/health` | — | 健康检查、版本、接收目录、文件数与总字节数 |
+| GET | `/api/health` | — | 健康检查、版本、接收目录、文件数与总字节数、`upload_ttl_seconds`、`expired_uploads` |
 | GET | `/api/files` | — | 已接收文件列表（新到旧） |
-| POST | `/api/upload/init` | `{"name":"a.bin","size":1234,"sha256":"<64 hex>","chunk_size":262144}` | 建立上传会话；返回 `id`、`stored_name`、`total_chunks` |
+| POST | `/api/upload/init` | `{"name":"a.bin","size":1234,"sha256":"<64 hex>","chunk_size":262144}` | 建立上传会话；返回 `id`、`stored_name`、`total_chunks`、`ttl_seconds` |
 | POST | `/api/upload/chunk` | `{"id":"...","index":0,"data":"<base64>"}` | 提交一个分片；必须按顺序；最后一片返回 `verified` 与 `file` |
 | POST | `/api/upload/abort` | `{"id":"..."}` | 放弃上传并删除暂存 |
 | GET | `/api/upload/status/:id` | — | 查询未完成上传：`next_index`、`received_bytes`、`total_chunks`、文件名、大小与哈希 |
@@ -77,7 +79,7 @@ node tests/smoke.mjs
 LANDROP_MODE=interpreter node tests/smoke.mjs
 ```
 
-smoke 测试会启动临时服务并覆盖：健康检查、UI 静态页、初始化参数校验、含 NUL/0xFF 的二进制多分片上传、SHA-256 校验、下载逐字节比对、分片乱序/长度错误/中止、零字节文件、哈希不匹配拒绝、重复文件名、列表顺序、删除、服务重启持久化、上传会话重启后续传、状态查询、404 与畸形 JSON。
+smoke 测试会启动临时服务并覆盖：健康检查、UI 静态页、初始化参数校验、含 NUL/0xFF 的二进制多分片上传、SHA-256 校验、下载逐字节比对、分片乱序/长度错误/中止、零字节文件、哈希不匹配拒绝、重复文件名、列表顺序、删除、服务重启持久化、上传会话重启后续传、状态查询、404 与畸形 JSON，以及上传会话 TTL 清理（分片续期、过期删除暂存、重启清理）。
 
 UI 体检：
 
@@ -89,7 +91,7 @@ node "$HOME/.dsh/skills/app-craft-pro/scripts/audit.mjs" ui/index.html
 
 ## Known boundaries
 
-- 上传会话会落盘，服务重启后保留未完成上传；目前没有会话过期/TTL 自动清理，长时间不用的 `.parts` 文件需要手动清理。
+- 上传会话会落盘，服务重启后保留未完成上传；闲置超过 `LANDROP_UPLOAD_TTL`（默认 3600 秒）会被自动清理。TTL 按最后一次分片写入时间计算，`status` 查询和健康检查不会延长会话。
 - 分片必须按顺序提交；暂不支持乱序补片、多文件并发上传或跨设备共享同一会话。
 - 已接收文件和元数据落盘，重启后保留。
 - 单文件 64 MB、分片 256 KB、最多 8192 片；服务端串行处理请求。

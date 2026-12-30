@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- 新增未完成上传会话 TTL 清理：`LANDROP_UPLOAD_TTL` 配置闲置超时秒数，默认 3600；最小 1，非法或小于 1 回退默认值。
+- 会话记录 `updated_at`，每次成功写入分片时刷新；启动时、`/api/health` 及上传相关请求都会清理过期会话，删除 `.parts` 暂存文件并从 `.landrop-uploads.json` 移除登记。
+- 健康检查新增 `upload_ttl_seconds` 与累计 `expired_uploads`；`/api/upload/init` 返回 `ttl_seconds`。
+- smoke 测试新增独立 TTL 服务场景：分片续期、闲置过期清理暂存/登记、过期后状态查询 404、服务重启后启动清理；CBE 与解释器两种模式通过，UI 体检保持 100/100。
+- 版本号提升到 `0.3.0`；README、ROADMAP 同步。
+
 ## 0.2.0
 
 - 上传会话持久化：会话元数据写入 `received/.landrop-uploads.json`，已收分片保留在 `received/.parts/`；服务重启后未完成上传仍可继续。

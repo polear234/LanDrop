@@ -13,7 +13,7 @@ const mode = process.env.LANDROP_MODE || "cbe";
 const exe = path.join(root, "landrop.exe");
 const chpp = process.env.CHPP || path.resolve(root, "../../chronos/chpp.exe");
 const port = Number(process.env.LANDROP_PORT || (mode === "interpreter" ? 18789 : 18788));
-const base = `http://127.0.0.1:${port}`;
+let base = `http://127.0.0.1:${port}`;
 const tmpRoot = path.join(root, "tests", "tmp-" + mode);
 const dataDir = path.join(tmpRoot, "received");
 
@@ -112,7 +112,8 @@ async function uploadAll(name, bytes, chunkSize) {
 try {
   const health0 = await waitForServer();
   assert(health0.ok && health0.app === "landrop", "health failed: " + JSON.stringify(health0));
-  assert(health0.version === "0.2.0", "version mismatch: " + health0.version);
+  assert(health0.version === "0.3.0", "version mismatch: " + health0.version);
+  assert(health0.upload_ttl_seconds === 3600 && health0.expired_uploads === 0, "default upload TTL mismatch: " + JSON.stringify(health0));
   assert(health0.name === "Smoke LanDrop", "name mismatch: " + health0.name);
   assert(health0.files === 0 && health0.total_bytes === 0, "fresh server should have no files");
 
@@ -249,7 +250,55 @@ try {
   const finalHealth = await getJson("/api/health");
   assert(finalHealth.ok && finalHealth.files === 2 && finalHealth.active_uploads === 0, "health after resume mismatch: " + JSON.stringify(finalHealth));
 
-  console.log(`PASS landrop smoke [${mode}]: health/ui/init-validation/chunked-binary/sha-verify/download/order-abort/zero-byte/mismatch/list/delete/restart/resume-status/errors`);
+  // Upload session TTL cleanup: idle sessions expire, chunks extend the deadline, restart also cleans up.
+  server.kill();
+  await sleep(300);
+  const ttlPort = port + 100;
+  const ttlDataDir = path.join(tmpRoot, "ttl-received");
+  const ttlEnv = { ...env, LANDROP_PORT: String(ttlPort), LANDROP_DIR: ttlDataDir, LANDROP_UPLOAD_TTL: "1" };
+  const spawnTtlServer = () => {
+    const child = mode === "interpreter"
+      ? spawn(chpp, ["run", path.join(root, "landrop.chpp")], { cwd: root, env: ttlEnv, stdio: ["ignore", "pipe", "pipe"] })
+      : spawn(exe, [], { cwd: root, env: ttlEnv, stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout.on("data", (b) => { serverLog += b.toString(); });
+    child.stderr.on("data", (b) => { serverLog += b.toString(); });
+    return child;
+  };
+  base = `http://127.0.0.1:${ttlPort}`;
+  server = spawnTtlServer();
+  const ttlHealth = await waitForServer();
+  assert(ttlHealth.ok && ttlHealth.upload_ttl_seconds === 1, "TTL server health mismatch: " + JSON.stringify(ttlHealth));
+  const ttlPayload = Buffer.from("ttl-session-payload-0123456789");
+  const tInit = await initUpload("ttl.bin", ttlPayload, 8);
+  assert(tInit.ok && tInit.total_chunks === 4 && tInit.ttl_seconds === 1, "TTL init mismatch: " + JSON.stringify(tInit));
+  const ttlPart = path.join(ttlDataDir, ".parts", tInit.id + ".part");
+  assert(fs.existsSync(ttlPart), "TTL upload part missing");
+  const tChunk0 = await sendChunk(tInit.id, 0, ttlPayload, 8);
+  assert(tChunk0.ok, "TTL first chunk failed: " + JSON.stringify(tChunk0));
+  await sleep(600);
+  const tChunk1 = await sendChunk(tInit.id, 1, ttlPayload, 8);
+  assert(tChunk1.ok, "TTL second chunk failed: " + JSON.stringify(tChunk1));
+  await sleep(600);
+  let ttlHealth2 = await getJson("/api/health");
+  assert(ttlHealth2.active_uploads === 1 && ttlHealth2.expired_uploads === 0, "active upload expired too early: " + JSON.stringify(ttlHealth2));
+  await sleep(1200);
+  ttlHealth2 = await getJson("/api/health");
+  assert(ttlHealth2.active_uploads === 0 && ttlHealth2.expired_uploads === 1, "expired upload was not cleaned: " + JSON.stringify(ttlHealth2));
+  assert(!fs.existsSync(ttlPart), "expired upload part was not removed");
+  const ttlStatus = await getJson("/api/upload/status/" + encodeURIComponent(tInit.id));
+  assert(ttlStatus.ok === false && /不存在/.test(ttlStatus.error || ""), "expired upload status should fail: " + JSON.stringify(ttlStatus));
+  const ttlIndex = JSON.parse(fs.readFileSync(path.join(ttlDataDir, ".landrop-uploads.json"), "utf8"));
+  assert(Array.isArray(ttlIndex.uploads) && ttlIndex.uploads.length === 0, "expired upload remained in uploads index");
+  const tRestart = await initUpload("ttl-restart.bin", ttlPayload, 8);
+  assert(tRestart.ok, "TTL restart init failed: " + JSON.stringify(tRestart));
+  server.kill();
+  await sleep(1300);
+  server = spawnTtlServer();
+  const ttlRestartHealth = await waitForServer();
+  assert(ttlRestartHealth.ok && ttlRestartHealth.active_uploads === 0 && ttlRestartHealth.expired_uploads === 1, "TTL cleanup on restart mismatch: " + JSON.stringify(ttlRestartHealth));
+  assert(!fs.existsSync(path.join(ttlDataDir, ".parts", tRestart.id + ".part")), "restart should remove expired part");
+
+  console.log(`PASS landrop smoke [${mode}]: health/ui/init-validation/chunked-binary/sha-verify/download/order-abort/zero-byte/mismatch/list/delete/restart/resume-status/ttl/errors`);
   console.log("dir=" + dataDir);
 } catch (err) {
   console.error("FAIL landrop smoke [" + mode + "]: " + err.message);
