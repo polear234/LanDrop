@@ -52,6 +52,7 @@
       <Directory Id="ProgramMenuFolder">
         <Directory Id="ApplicationProgramsFolder" Name="LanDrop" />
       </Directory>
+      <Directory Id="DesktopFolder" Name="Desktop" />
     </Directory>
     <Feature Id="MainFeature" Title="LanDrop" Level="1">
       <ComponentRef Id="MainExe" />
