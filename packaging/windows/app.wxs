@@ -5,7 +5,7 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of LanDrop is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <UIRef Id="WixUI_Minimal" />
-    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="LanDrop has been installed successfully.&#xD;&#xA;&#xD;&#xA;Open a new terminal and type: landrop" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="LanDrop has been installed successfully.&#xD;&#xA;&#xD;&#xA;Open LanDrop from the Desktop or Start Menu to launch the UI." />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.license)" />
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
@@ -14,6 +14,13 @@
             <File Id="MainExeFile" Source="$(var.source)" Name="landrop.exe" KeyPath="yes" />
             <Environment Id="PathEnv" Name="PATH" Value="[INSTALLDIR]" Permanent="no" Part="last" Action="set" System="yes" />
           <Environment Id="UiEnv" Name="LANDROP_UI" Value="[INSTALLDIR]ui" Permanent="no" Part="last" Action="set" System="yes" />
+          </Component>
+          <Component Id="MainLauncher" Guid="*" Win64="yes">
+            <File Id="LauncherExe" Source="$(var.launcher)" Name="landrop-launcher.exe" KeyPath="yes">
+              <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="LanDrop" Description="LanDrop - local network file transfer" WorkingDirectory="INSTALLDIR" Advertise="no" />
+              <Shortcut Id="StartMenuShortcut" Directory="ApplicationProgramsFolder" Name="LanDrop" Description="LanDrop - local network file transfer" WorkingDirectory="INSTALLDIR" Advertise="no" />
+            </File>
+            <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
           </Component>
           <Component Id="Top_README_md" Guid="*" Win64="yes">
             <File Id="F_README_md" Source="README.md" KeyPath="yes" />
@@ -28,6 +35,9 @@
   <Component Id="C_ui_index_html" Guid="*" Win64="yes">
     <File Id="F_ui_index_html" Source="ui\index.html" Name="index.html" KeyPath="yes" />
   </Component>
+  <Component Id="C_ui_qrcode_js" Guid="*" Win64="yes">
+    <File Id="F_ui_qrcode_js" Source="ui\qrcode.js" Name="qrcode.js" KeyPath="yes" />
+  </Component>
 </Directory>
 <Directory Id="D_examples" Name="examples">
   <Component Id="C_examples_README_md" Guid="*" Win64="yes">
@@ -39,10 +49,15 @@
 </Directory>
         </Directory>
       </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="LanDrop" />
+      </Directory>
     </Directory>
     <Feature Id="MainFeature" Title="LanDrop" Level="1">
       <ComponentRef Id="MainExe" />
+      <ComponentRef Id="MainLauncher" />
       <ComponentRef Id="C_ui_index_html" />
+      <ComponentRef Id="C_ui_qrcode_js" />
       <ComponentRef Id="C_examples_README_md" />
       <ComponentRef Id="C_examples_sample_txt" />
       <ComponentRef Id="Top_README_md" />

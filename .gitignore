@@ -4,3 +4,5 @@ tests/tmp-*/
 *.log
 received/
 node_modules/
+dist/
+android/.build/

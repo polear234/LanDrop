@@ -25,6 +25,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
       - name: Read version
         shell: pwsh
         run: |
@@ -51,6 +54,17 @@ jobs:
             & "dist\$env:APP_BIN.exe" --version
             if ($LASTEXITCODE -ne 0) { throw "version check failed" }
           }
+      - name: Build Windows GUI launcher
+        shell: pwsh
+        run: |
+          Push-Location "packaging\windows\launcher"
+          try {
+            go build -trimpath -ldflags "-s -w -H=windowsgui" -o "..\..\..\dist\landrop-launcher.exe" .
+            if ($LASTEXITCODE -ne 0) { throw "launcher build failed" }
+          } finally {
+            Pop-Location
+          }
+          if (-not (Test-Path "dist\landrop-launcher.exe")) { throw "launcher output missing" }
       - name: Smoke tests (CBE)
         shell: pwsh
         run: |
@@ -65,6 +79,11 @@ jobs:
           Set-Item -Path ("Env:" + $env:MODE_ENV) -Value "interpreter"
           node tests/smoke.mjs
           if ($LASTEXITCODE -ne 0) { throw "interpreter smoke failed" }
+      - name: Packaging structure checks
+        shell: pwsh
+        run: |
+          node tests/package-check.mjs
+          if ($LASTEXITCODE -ne 0) { throw "packaging checks failed" }
       - name: Locate WiX Toolset
         id: wix
         shell: pwsh
@@ -82,9 +101,10 @@ jobs:
           $wix = "${{ steps.wix.outputs.bin }}"
           New-Item -ItemType Directory -Force -Path obj | Out-Null
           $src = (Resolve-Path "dist\$env:APP_BIN.exe").Path
+          $launcher = (Resolve-Path "dist\landrop-launcher.exe").Path
           $lic = (Resolve-Path "packaging\windows\LICENSE.rtf").Path
           $msiVersion = ($env:VERSION -split '-')[0]
-          & "$wix\candle.exe" "-dsource=$src" "-dversion=$msiVersion" "-dlicense=$lic" "-out" "obj\app.wixobj" "packaging\windows\app.wxs"
+          & "$wix\candle.exe" "-dsource=$src" "-dlauncher=$launcher" "-dversion=$msiVersion" "-dlicense=$lic" "-out" "obj\app.wixobj" "packaging\windows\app.wxs"
           if ($LASTEXITCODE -ne 0) { throw "candle failed" }
           & "$wix\light.exe" -ext WixUIExtension "-out" "dist\$env:APP_BIN-$env:VERSION-windows-amd64.msi" "obj\app.wixobj"
           if ($LASTEXITCODE -ne 0) { throw "light failed" }
@@ -96,6 +116,7 @@ jobs:
           if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "dist\$env:APP_BIN.exe" "$stage\$env:APP_BIN.exe"
+          Copy-Item "dist\landrop-launcher.exe" "$stage\landrop-launcher.exe"
           if (Test-Path "ui") { Copy-Item "ui" "$stage\ui" -Recurse }
           if (Test-Path "examples") { Copy-Item "examples" "$stage\examples" -Recurse }
           Copy-Item README.md, CHANGELOG.md, LICENSE "$stage\"
@@ -171,6 +192,10 @@ jobs:
           exec /usr/local/lib/$APP_BIN/$APP_BIN "\$@"
           EOF
             chmod 755 "$PKG/usr/local/bin/$APP_BIN"
+            install -D -m 755 packaging/linux/landrop-launch.sh "$PKG/usr/local/bin/landrop-launch"
+            install -D -m 644 packaging/linux/landrop.desktop "$PKG/usr/share/applications/landrop.desktop"
+            install -D -m 644 packaging/linux/landrop.png "$PKG/usr/share/icons/hicolor/256x256/apps/landrop.png"
+            install -D -m 755 packaging/linux/postinst "$PKG/DEBIAN/postinst"
           else
             cp "dist/$APP_BIN" "$PKG/usr/local/bin/$APP_BIN"
             chmod 755 "$PKG/usr/local/bin/$APP_BIN"
@@ -192,6 +217,10 @@ jobs:
           STAGE="dist/$APP_BIN-$VERSION-linux-$ARCH"
           mkdir -p "$STAGE"
           cp "dist/$APP_BIN" "$STAGE/$APP_BIN"
+          cp packaging/linux/landrop-launch.sh "$STAGE/landrop-launch"
+          chmod 755 "$STAGE/landrop-launch"
+          cp packaging/linux/landrop.desktop "$STAGE/landrop.desktop"
+          cp packaging/linux/landrop.png "$STAGE/landrop.png"
           if [ -d ui ]; then cp -r ui "$STAGE/ui"; fi
           if [ -d examples ]; then cp -r examples "$STAGE/examples"; fi
           cp README.md CHANGELOG.md LICENSE "$STAGE/"
@@ -203,8 +232,67 @@ jobs:
           path: dist/*
           retention-days: 7
 
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download Chronospp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release list -R polear234/chronospp -L 1 --json tagName --jq '.[0].tagName')
+          if [ -z "$TAG" ]; then echo "cannot resolve latest Chronospp release"; exit 1; fi
+          echo "Chronospp release: $TAG"
+          mkdir -p tools dist
+          curl -fsSL --retry 3 -o tools/chpp "https://github.com/polear234/chronospp/releases/download/$TAG/chpp-linux-amd64"
+          chmod +x tools/chpp
+          tools/chpp version
+      - name: Setup Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          SDKMANAGER="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --install "build-tools;34.0.0" "platforms;android-34" 2>&1 | tail -10 || true
+          fi
+          if [ ! -d "$SDK/build-tools/34.0.0" ]; then
+            echo "::error::build-tools 34.0.0 未安装成功"
+            exit 1
+          fi
+          if [ -z "$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null)" ]; then
+            echo "::error::platform android.jar 缺失"
+            exit 1
+          fi
+      - name: Build Android APK
+        run: |
+          export CHPP="$PWD/tools/chpp"
+          sh android/build.sh
+          ls -lh dist/*.apk
+      - name: Verify APK
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          APK="$(ls dist/landrop-*-android-arm64.apk | head -1)"
+          "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.landrop.app'"
+          "$BT/aapt2" dump badging "$APK" | grep -q "native-code: 'arm64-v8a'"
+          java -jar "$BT/lib/apksigner.jar" verify --verbose "$APK" | grep -q "Verifies"
+          "$BT/zipalign" -c -p 4 "$APK"
+          echo "APK verified: $APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64
+          path: dist/*.apk
+          retention-days: 7
+
   release:
-    needs: [windows, linux]
+    needs: [windows, linux, android]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
@@ -223,8 +311,9 @@ jobs:
           {
             printf '%s %s\n\n' "$APP_TITLE" "$GITHUB_REF_NAME"
             printf '### 安装\n\n'
-            printf '**Windows**：下载 .msi 双击安装，安装器会把安装目录加入 PATH；或下载 .zip 解压即用。\n\n'
-            printf '**Linux**：下载 .deb 后执行 sudo dpkg -i %s_%s_amd64.deb（命令会安装到 PATH）；或下载 .tar.gz 解压即用。\n\n' "$APP_BIN" "$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')"
+            printf '**Windows**：下载 .msi 双击安装，安装器会把安装目录加入 PATH，并在桌面和开始菜单创建 LanDrop 快捷方式；打开快捷方式会自动启动 UI，不显示命令行窗口。也可下载 .zip 解压后运行 landrop-launcher.exe。\n\n'
+            printf '**Linux**：下载 .deb 后执行 sudo dpkg -i %s_%s_amd64.deb；安装后在应用菜单出现 LanDrop，并为安装用户创建桌面快捷方式，打开即自动启动 UI（Terminal=false，不弹终端）。或下载 .tar.gz 解压后运行 landrop-launch。\n\n' "$APP_BIN" "$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')"
+            printf '**Android**：下载 landrop-%s-android-arm64.apk 安装（需要允许安装未知来源），打开后会自动启动内置服务并加载 LanDrop UI；文件保存在应用私有目录，可通过页面下载到手机下载目录。\n\n' "$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')"
             printf '### 文件\n\n'
             for f in dist/*; do [ -f "$f" ] && printf -- '- %s\n' "$(basename "$f")"; done
             printf '\n### 更新日志 / Changelog\n\n'

@@ -11,6 +11,8 @@
 //   LANDROP_DIR    接收目录，默认 received
 //   LANDROP_NAME   本机显示名，默认 LanDrop
 //   LANDROP_UPLOAD_TTL  未完成上传会话的闲置超时秒数，默认 3600
+//   LANDROP_CODE   固定确认码；不设置时每次启动随机生成 6 位十六进制码
+//   LANDROP_HOST   覆盖自动探测的局域网 IP（例如 192.168.1.20）
 //
 // 落盘文件名只留 ASCII：CBE 在 Windows 上用窄字符 API，中文文件名会变乱码。
 // 原始名字还在元数据里，下载时用的是落盘名。
@@ -21,16 +23,18 @@ import "fs"
 import "os"
 import "crypto"
 
-const APP_VERSION = "0.3.0"
+const APP_VERSION = "0.8.0"
 const DEFAULT_PORT = 8792
 const DEFAULT_UPLOAD_TTL = 3600
 const MAX_FILE_SIZE = 67108864
 const MAX_CHUNK_SIZE = 262144
 const MAX_CHUNKS = 8192
+const MAX_HISTORY = 200
 
 make STATE = {
     "files": [],
     "uploads": json.parse("{}"),
+    "history": [],
     "expired_uploads": 0
 }
 
@@ -71,11 +75,136 @@ fn loadUploadTtl() {
     return ttl
 }
 
+fn osIsWindows() {
+    make v = os.getenv("OS")
+    if v != nil && len(str(v).trim()) > 0 {
+        return str(v).lower().contains("windows")
+    }
+    return false
+}
+
+fn validIpv4(cand) {
+    make s = str(cand).trim()
+    if len(s) == 0 {
+        return false
+    }
+    make parts = s.split(".")
+    if len(parts) != 4 {
+        return false
+    }
+    for p in parts {
+        make t = p.trim()
+        if len(t) == 0 {
+            return false
+        }
+        make n = -1
+        try {
+            n = int(t)
+        } catch (e) {
+            return false
+        }
+        if n < 0 || n > 255 {
+            return false
+        }
+    }
+    return true
+}
+
+fn ipRank(cand) {
+    make ip = str(cand).trim()
+    if !validIpv4(ip) {
+        return 0
+    }
+    if ip.indexOf("127.") == 0 || ip.indexOf("169.254.") == 0 || ip == "0.0.0.0" {
+        return 0
+    }
+    if ip.indexOf("192.168.") == 0 {
+        return 4
+    }
+    if ip.indexOf("10.") == 0 {
+        return 3
+    }
+    if ip.indexOf("172.") == 0 {
+        make parts = ip.split(".")
+        make second = -1
+        try {
+            second = int(parts[1])
+        } catch (e) {
+            second = -1
+        }
+        if second >= 16 && second <= 31 {
+            return 2
+        }
+    }
+    return 1
+}
+
+fn betterIp(best, cand) {
+    make ip = str(cand).trim()
+    if ipRank(ip) > ipRank(best) {
+        return ip
+    }
+    return best
+}
+
+fn detectLanIp() {
+    make override = os.getenv("LANDROP_HOST")
+    if override != nil && len(str(override).trim()) > 0 {
+        return str(override).trim()
+    }
+    make best = ""
+    try {
+        if osIsWindows() {
+            // ipconfig 的标签可能是英文也可能是本地化文本，认 IPv4 和最后一个冒号即可。
+            make out = os.exec("ipconfig")
+            if out != nil {
+                for line in str(out).split("\n") {
+                    if line.lower().contains("ipv4") && line.contains(":") {
+                        make parts = line.split(":")
+                        make cand = parts[len(parts) - 1].trim()
+                        best = betterIp(best, cand)
+                    }
+                }
+            }
+        } else {
+            make out = os.exec("hostname -I")
+            if out != nil {
+                for raw in str(out).split(" ") {
+                    make cand = raw.trim()
+                    best = betterIp(best, cand)
+                }
+            }
+            if len(best) == 0 {
+                make out2 = os.exec("ipconfig getifaddr en0")
+                if out2 != nil {
+                    best = betterIp(best, str(out2).trim())
+                }
+            }
+        }
+    } catch (e) {
+    }
+    if len(best) == 0 {
+        return "127.0.0.1"
+    }
+    return best
+}
+
+fn loadShareCode() {
+    make override = os.getenv("LANDROP_CODE")
+    if override != nil && len(str(override).trim()) > 0 {
+        return str(override).trim().upper()
+    }
+    return crypto.randomBytes(3).upper()
+}
+
 make PORT = loadPort()
 make UPLOAD_TTL = loadUploadTtl()
 make UI_DIR = envText("LANDROP_UI", "ui")
 make DATA_DIR = envText("LANDROP_DIR", "received")
 make DEVICE_NAME = envText("LANDROP_NAME", "LanDrop")
+make SHARE_CODE = loadShareCode()
+make LAN_IP = detectLanIp()
+make SHARE_URL = "http://" + LAN_IP + ":" + str(PORT) + "/?code=" + SHARE_CODE
 
 fn indexPath() {
     return fs.join(DATA_DIR, ".landrop-index.json")
@@ -87,6 +216,10 @@ fn partsDir() {
 
 fn uploadsIndexPath() {
     return fs.join(DATA_DIR, ".landrop-uploads.json")
+}
+
+fn historyPath() {
+    return fs.join(DATA_DIR, ".landrop-history.json")
 }
 
 fn apiOk(data) {
@@ -137,6 +270,30 @@ fn intField(obj, key, fallback) {
     }
 }
 
+fn queryField(ctx, key) {
+    make q = ctx["query"]
+    if q == nil {
+        return ""
+    }
+    make v = q[key]
+    if v == nil {
+        return ""
+    }
+    return str(v).trim()
+}
+
+fn requestCode(ctx, body) {
+    make c = queryField(ctx, "code")
+    if len(c) == 0 && body != nil {
+        c = textField(body, "code").trim()
+    }
+    return c.upper()
+}
+
+fn codeAllowed(ctx, body) {
+    return requestCode(ctx, body) == SHARE_CODE
+}
+
 fn ensureDataDir() {
     fs.mkdir(DATA_DIR)
     fs.mkdir(partsDir())
@@ -178,6 +335,63 @@ fn saveUploads() {
         fs.write(uploadsIndexPath(), json.stringify(doc))
     } catch (e) {
     }
+}
+
+fn loadHistory() {
+    ensureDataDir()
+    make list = []
+    if fs.exists(historyPath()) && !fs.isDir(historyPath()) {
+        try {
+            make parsed = json.parse(fs.read(historyPath()))
+            if parsed["history"] != nil && type(parsed["history"]) == "ARRAY" {
+                list = parsed["history"]
+            }
+        } catch (e) {
+            list = []
+        }
+    }
+    STATE["history"] = list
+}
+
+fn saveHistory() {
+    ensureDataDir()
+    make doc = {"version": 1, "history": STATE["history"]}
+    try {
+        fs.write(historyPath(), json.pretty(doc) + "\n")
+    } catch (e) {
+    }
+}
+
+fn recordUploadResult(u, status, errText) {
+    make verified = false
+    if status == "completed" {
+        verified = true
+    }
+    make entry = {
+        "id": str(u["id"]),
+        "name": str(u["name"]),
+        "stored_name": str(u["stored_name"]),
+        "size": int(u["size"]),
+        "chunks": int(u["total_chunks"]),
+        "chunk_size": int(u["chunk_size"]),
+        "sha256": str(u["sha256"]),
+        "status": status,
+        "error": errText,
+        "verified": verified,
+        "finished_at": now()
+    }
+    STATE["history"].push(entry)
+    if len(STATE["history"]) > MAX_HISTORY {
+        make kept = []
+        make start = len(STATE["history"]) - MAX_HISTORY
+        make i = start
+        while i < len(STATE["history"]) {
+            kept.push(STATE["history"][i])
+            i = i + 1
+        }
+        STATE["history"] = kept
+    }
+    saveHistory()
 }
 
 fn loadUploads() {
@@ -316,6 +530,10 @@ fn cleanupExpiredUploads() {
         }
     }
     for id in expired {
+        make u = findUpload(id)
+        if u != nil {
+            recordUploadResult(u, "expired", "上传会话过期")
+        }
         dropUpload(id)
         STATE["expired_uploads"] = int(STATE["expired_uploads"]) + 1
     }
@@ -336,12 +554,14 @@ fn finalizeUpload(id) {
     }
     make part = str(u["part"])
     if !fs.exists(part) || fs.isDir(part) {
+        recordUploadResult(u, "failed", "分片文件不存在")
         dropUpload(id)
         return "分片文件不存在"
     }
     make actual = crypto.sha256(fs.read(part)).lower()
     make expected = str(u["sha256"]).lower()
     if actual != expected {
+        recordUploadResult(u, "failed", "SHA-256 校验失败：期望 " + expected + "，实际 " + actual)
         dropUpload(id)
         return "SHA-256 校验失败：期望 " + expected + "，实际 " + actual
     }
@@ -364,11 +584,13 @@ fn finalizeUpload(id) {
     STATE["uploads"][str(id)] = nil
     saveFiles()
     saveUploads()
+    recordUploadResult(u, "completed", "")
     return meta
 }
 
 loadFiles()
 loadUploads()
+loadHistory()
 cleanupExpiredUploads()
 
 server.getx("/api/health", fn(ctx) {
@@ -397,6 +619,11 @@ server.getx("/api/health", fn(ctx) {
         "active_uploads": active,
         "upload_ttl_seconds": UPLOAD_TTL,
         "expired_uploads": STATE["expired_uploads"],
+        "share_code": SHARE_CODE,
+        "lan_ip": LAN_IP,
+        "share_url": SHARE_URL,
+        "code_required": true,
+        "history_count": len(STATE["history"]),
         "max_file_size": MAX_FILE_SIZE,
         "max_chunk_size": MAX_CHUNK_SIZE
     })
@@ -407,6 +634,9 @@ server.postx("/api/upload/init", fn(ctx) {
     make body = parseBody(ctx)
     if body == nil {
         return apiErr(400, "请求体不是合法 JSON")
+    }
+    if !codeAllowed(ctx, body) {
+        return apiErr(403, "确认码错误或缺失")
     }
     make name = textField(body, "name").trim()
     if len(name) == 0 {
@@ -475,6 +705,9 @@ server.postx("/api/upload/chunk", fn(ctx) {
     if body == nil {
         return apiErr(400, "请求体不是合法 JSON")
     }
+    if !codeAllowed(ctx, body) {
+        return apiErr(403, "确认码错误或缺失")
+    }
     make id = textField(body, "id")
     make u = findUpload(id)
     if u == nil {
@@ -536,13 +769,24 @@ server.postx("/api/upload/abort", fn(ctx) {
     if body == nil {
         return apiErr(400, "请求体不是合法 JSON")
     }
+    if !codeAllowed(ctx, body) {
+        return apiErr(403, "确认码错误或缺失")
+    }
     // 重复 abort 不存在的 id 也当成功，前端重试/移除队列时省得报错。
-    dropUpload(textField(body, "id"))
+    make abortId = textField(body, "id")
+    make abortU = findUpload(abortId)
+    if abortU != nil {
+        recordUploadResult(abortU, "aborted", "")
+    }
+    dropUpload(abortId)
     return apiOk({"ok": true})
 })
 
 server.getx("/api/upload/status/:id", fn(ctx) {
     cleanupExpiredUploads()
+    if !codeAllowed(ctx, nil) {
+        return apiErr(403, "确认码错误或缺失")
+    }
     make id = ""
     make params = ctx["params"]
     if params != nil && params["id"] != nil {
@@ -581,10 +825,23 @@ server.getx("/api/files", fn(ctx) {
     return apiOk({"ok": true, "files": out, "count": len(out), "total_bytes": total})
 })
 
+server.getx("/api/history", fn(ctx) {
+    make out = []
+    make i = len(STATE["history"]) - 1
+    while i >= 0 {
+        out.push(STATE["history"][i])
+        i = i - 1
+    }
+    return apiOk({"ok": true, "history": out, "count": len(out)})
+})
+
 server.postx("/api/delete", fn(ctx) {
     make body = parseBody(ctx)
     if body == nil {
         return apiErr(400, "请求体不是合法 JSON")
+    }
+    if !codeAllowed(ctx, body) {
+        return apiErr(403, "确认码错误或缺失")
     }
     make name = textField(body, "file")
     make meta = findByStored(name)
@@ -611,6 +868,9 @@ server.postx("/api/delete", fn(ctx) {
 })
 
 server.getx("/api/download/:name", fn(ctx) {
+    if !codeAllowed(ctx, nil) {
+        return apiErr(403, "确认码错误或缺失")
+    }
     make name = ""
     make params = ctx["params"]
     if params != nil && params["name"] != nil {
@@ -635,5 +895,7 @@ server.getx("/api/download/:name", fn(ctx) {
 })
 
 print("landrop " + APP_VERSION)
-print("打开 http://localhost:" + str(PORT))
+print("本机 http://localhost:" + str(PORT))
+print("局域网 " + SHARE_URL)
+print("确认码 " + SHARE_CODE)
 server.serve(PORT, UI_DIR)

@@ -1,0 +1,49 @@
+#!/bin/sh
+# 为安装用户创建桌面快捷方式；应用菜单条目由 /usr/share/applications/landrop.desktop 提供。
+set -e
+
+DESKTOP=/usr/share/applications/landrop.desktop
+if [ -f "$DESKTOP" ]; then
+    chmod 644 "$DESKTOP" 2>/dev/null || true
+fi
+
+TARGET_USER="${SUDO_USER:-}"
+if [ -z "$TARGET_USER" ] && [ -n "${USER:-}" ] && [ "$USER" != "root" ]; then
+    TARGET_USER="$USER"
+fi
+
+if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
+    HOMEDIR=""
+    if command -v getent >/dev/null 2>&1; then
+        HOMEDIR="$(getent passwd "$TARGET_USER" | cut -d: -f6 2>/dev/null || true)"
+    fi
+    if [ -n "$HOMEDIR" ] && [ -d "$HOMEDIR" ]; then
+        DESK=""
+        if command -v su >/dev/null 2>&1 && command -v xdg-user-dir >/dev/null 2>&1; then
+            DESK="$(su -s /bin/sh "$TARGET_USER" -c 'xdg-user-dir DESKTOP' 2>/dev/null || true)"
+        fi
+        if [ -z "$DESK" ] || [ "$DESK" = "$HOMEDIR" ]; then
+            if [ -d "$HOMEDIR/桌面" ] && [ ! -d "$HOMEDIR/Desktop" ]; then
+                DESK="$HOMEDIR/桌面"
+            else
+                DESK="$HOMEDIR/Desktop"
+            fi
+        fi
+        mkdir -p "$DESK" 2>/dev/null || true
+        if [ -d "$DESK" ]; then
+            cp "$DESKTOP" "$DESK/LanDrop.desktop" 2>/dev/null || true
+            chmod +x "$DESK/LanDrop.desktop" 2>/dev/null || true
+            chown "$TARGET_USER" "$DESK/LanDrop.desktop" 2>/dev/null || true
+            if command -v su >/dev/null 2>&1 && command -v gio >/dev/null 2>&1; then
+                su -s /bin/sh "$TARGET_USER" -c "gio set '$DESK/LanDrop.desktop' metadata::trusted true" 2>/dev/null || true
+            fi
+        fi
+    fi
+fi
+
+if [ -d /etc/skel ]; then
+    mkdir -p /etc/skel/Desktop 2>/dev/null || true
+    cp "$DESKTOP" /etc/skel/Desktop/LanDrop.desktop 2>/dev/null || true
+    chmod +x /etc/skel/Desktop/LanDrop.desktop 2>/dev/null || true
+fi
+exit 0

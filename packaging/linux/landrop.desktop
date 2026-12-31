@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=LanDrop
+Comment=Local network file transfer
+Exec=/usr/local/bin/landrop-launch
+Icon=landrop
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+StartupNotify=false

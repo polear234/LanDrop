@@ -302,6 +302,32 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
 .help-panel.show { display: block; }
 .workbench-panel.hidden { display: none; }
 .help-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.share-grid { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 18px; align-items: start; }
+.qr-box { width: 176px; height: 176px; padding: 10px; border-radius: 20px; background: #fff; border: 1px solid rgba(255,255,255,0.75); box-shadow: inset 0 1.4px 0 rgba(255,255,255,0.9), 0 16px 30px -22px rgba(14,165,233,0.4); display: grid; place-items: center; }
+.qr-box svg { width: 100%; height: 100%; display: block; border-radius: 10px; }
+.qr-fallback { font-size: 12px; color: #475569; text-align: center; line-height: 1.6; padding: 8px; }
+.share-info { min-width: 0; }
+.share-code-label, .share-url-label { font-size: 11px; color: var(--ink-muted); letter-spacing: 0.08em; margin-bottom: 4px; }
+.share-code-row, .share-url-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.share-code { font-size: 30px; font-weight: 750; letter-spacing: 0.16em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.share-url { font-size: 12px; color: var(--ink-secondary); overflow-wrap: anywhere; word-break: break-all; background: rgba(15,23,42,0.045); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 8px 10px; flex: 1; min-width: 180px; }
+[data-theme="dark"] .share-url { background: rgba(255,255,255,0.045); }
+.share-code-input { margin-top: 4px; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; }
+.history-list { display: flex; flex-direction: column; gap: 9px; }
+.history-item { border-radius: 18px; padding: 12px 14px; background: rgba(255,255,255,0.30); border: 1px solid rgba(255,255,255,0.56); box-shadow: inset 0 1px 0 rgba(255,255,255,0.72); }
+[data-theme="dark"] .history-item { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.10); box-shadow: inset 0 1px 0 rgba(255,255,255,0.12); }
+.history-item .pkg-name { font-size: 14px; }
+.history-item .pkg-desc { margin: 6px 0 0; }
+.queue-item { border-radius: 16px; padding: 10px 12px; background: rgba(255,255,255,0.28); border: 1px solid rgba(255,255,255,0.52); }
+[data-theme="dark"] .queue-item { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.10); }
+.queue-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.queue-name { font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+.queue-size { font-size: 11px; color: var(--ink-muted); white-space: nowrap; }
+.queue-status { font-size: 11px; color: var(--ink-secondary); margin-top: 4px; overflow-wrap: anywhere; }
+.queue-status.failed { color: #b91c1c; }
+[data-theme="dark"] .queue-status.failed { color: #fca5a5; }
+.queue-progress { height: 6px; border-radius: 999px; overflow: hidden; background: rgba(15,118,110,0.12); margin-top: 8px; }
+.queue-progress > div { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #10b981, #34d399); transition: width 160ms ease; }
 .help-step { padding: 18px; border-radius: 18px; background: rgba(255,255,255,0.30); border: 1px solid rgba(255,255,255,0.52); }
 [data-theme="dark"] .help-step { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.10); }
 .help-step-index { font-size: 11px; letter-spacing: 0.14em; color: var(--ink-muted); margin-bottom: 8px; }
@@ -362,6 +388,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
   .column-right { grid-template-columns: 1fr; }
   .help-grid { grid-template-columns: 1fr; }
 }
+@media (max-width: 640px) {
+  .share-grid { grid-template-columns: 1fr; }
+  .qr-box { margin: 0 auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
@@ -397,7 +427,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
     </nav>
     <div class="sidebar-foot">
       <div class="status-pill" id="servicePill"><span class="status-dot" id="serviceDot"></span><span id="serviceText">连接本地服务</span></div>
-      <div style="margin-top: 10px; color: var(--ink-secondary);">v<span id="appVersion">0.1.0</span></div>
+      <div style="margin-top: 10px; color: var(--ink-secondary);">v<span id="appVersion">0.7.0</span></div>
     </div>
   </aside>
 
@@ -406,7 +436,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
       <div class="topbar-title">
         <div>
           <h1 id="pageTitle">局域网传文件</h1>
-          <div class="topbar-sub" id="pageSub">同一 Wi-Fi，浏览器打开即可互传</div>
+          <div class="topbar-sub" id="pageSub">同一 Wi-Fi，扫码或确认码即可互传</div>
         </div>
       </div>
       <div class="topbar-actions">
@@ -428,6 +458,36 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
         </div>
         <div class="store-grid">
           <div class="column-left">
+            <article class="prism-glass-card" id="shareCard">
+              <div class="prism-glass-inner card-inner">
+                <div class="card-head">
+                  <div>
+                    <div class="card-kicker">SHARE · 同一 WI-FI</div>
+                    <div class="card-title">扫码打开接收端</div>
+                  </div>
+                  <div class="card-note">确认码用于避免连错设备</div>
+                </div>
+                <div class="share-grid">
+                  <div class="qr-box" id="qrBox" aria-live="polite"><span class="qr-fallback">正在生成二维码…</span></div>
+                  <div class="share-info">
+                    <div class="share-code-label">确认码</div>
+                    <div class="share-code-row">
+                      <div class="share-code" id="shareCode">------</div>
+                      <button class="btn-mini primary pressable tap-target" id="copyCodeBtn" type="button">复制确认码</button>
+                    </div>
+                    <div class="share-url-label" style="margin-top: 12px;">分享地址</div>
+                    <div class="share-url-row">
+                      <div class="share-url selectable-body" id="shareUrl">正在读取…</div>
+                      <button class="btn-mini pressable tap-target" id="copyShareBtn" type="button">复制地址</button>
+                    </div>
+                    <label class="field-label" for="codeInput" style="margin-top: 12px;">本页使用的确认码（接收端可手动输入）</label>
+                    <input id="codeInput" class="field share-code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" aria-label="确认码" />
+                    <div class="field-help" id="shareHelp">手机或另一台电脑扫描二维码，或打开局域网地址并填写确认码。</div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
             <article class="prism-glass-card hero-card">
               <div class="prism-glass-inner card-inner">
                 <div class="card-head">
@@ -444,6 +504,14 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
                 </div>
                 <input id="fileInput" type="file" multiple style="display:none;" />
                 <div class="queue-list" id="queueList" style="margin-top: 12px;"></div>
+                <div class="field-with-button" style="margin-top: 12px; align-items: center;">
+                  <label class="field-label" for="concurrencySelect" style="margin: 0; flex: 1;">同时上传数量（其余文件排队）</label>
+                  <select id="concurrencySelect" class="field" style="width: auto; min-width: 116px; padding: 9px 12px;" aria-label="同时上传数量">
+                    <option value="1">1 个</option>
+                    <option value="2" selected>2 个</option>
+                    <option value="3">3 个</option>
+                  </select>
+                </div>
                 <div class="progress-wrap" id="progressWrap" style="margin-top: 12px; display: none;">
                   <div class="progress-track" style="height: 8px; border-radius: 999px; overflow: hidden; background: rgba(15,118,110,0.14);"><div class="progress-fill" id="progressFill" style="height: 100%; width: 0%; background: linear-gradient(90deg, #10b981, #34d399); transition: width 160ms ease;"></div></div>
                   <div class="field-help" id="progressText" style="margin-top: 6px;">等待上传</div>
@@ -474,6 +542,21 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
                 </div>
                 <div class="pkg-list" id="pkgList">
                   <div class="empty-state">正在读取接收目录…</div>
+                </div>
+              </div>
+            </article>
+
+            <article class="prism-glass-card">
+              <div class="prism-glass-inner card-inner">
+                <div class="card-head">
+                  <div>
+                    <div class="card-kicker">UPLOAD HISTORY</div>
+                    <div class="card-title">上传历史</div>
+                  </div>
+                  <div class="card-note" id="historyHint">0 条记录</div>
+                </div>
+                <div class="history-list" id="historyList">
+                  <div class="empty-state">正在读取上传历史…</div>
                 </div>
               </div>
             </article>
@@ -545,8 +628,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
                 </div>
                 <div class="facts-list">
                   <div class="fact-row"><span>接收目录</span><span id="repoFact">未读取</span></div>
+                  <div class="fact-row"><span>局域网 IP</span><span id="lanIpFact">未读取</span></div>
                   <div class="fact-row"><span>服务地址</span><span id="packagesFact">未读取</span></div>
                   <div class="fact-row"><span>本机名称</span><span id="updateFact">未读取</span></div>
+                  <div class="fact-row"><span>确认码</span><span id="codeFact">未读取</span></div>
                   <div class="fact-row"><span>校验方式</span><span>SHA-256</span></div>
                 </div>
               </div>
@@ -568,7 +653,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
           <div class="help-step">
             <div class="help-step-index">01 · CONNECT</div>
             <h3>确认在同一个网络</h3>
-            <p>服务默认监听 8792 端口。同一 Wi-Fi 下的设备打开这台电脑的局域网 IP 地址（例如 http://192.168.1.20:8792）即可进入同一个页面。</p>
+            <p>服务默认监听 8792 端口。同一 Wi-Fi 下的设备扫描页面上的二维码，或打开这台电脑的局域网 IP 地址（例如 http://192.168.1.20:8792），输入接收端显示的确认码即可。</p>
           </div>
           <div class="help-step">
             <div class="help-step-index">02 · DROP</div>
@@ -605,17 +690,25 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="qrcode.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const MAX_FILE_SIZE = 64 * 1024 * 1024;
 const CHUNK_SIZE = 256 * 1024;
+const HASH_STREAM_CHUNK = 1024 * 1024;
 const state = {
   files: [],
+  history: [],
   queue: [],
   uploading: false,
   currentUpload: null,
+  concurrency: 2,
+  resumeSessions: [],
+  activeUploadIds: [],
   health: null,
+  code: "",
+  share: null,
   resumeSession: null,
   detailSource: null,
   detailPkg: null
@@ -723,10 +816,73 @@ function launchDroplet(fromEl, toEl, done) {
   requestAnimationFrame(tick);
 }
 async function api(path, options) {
-  const res = await fetch(path, options);
+  const opts = options ? { ...options } : {};
+  const method = String(opts.method || "GET").toUpperCase();
+  if (method === "GET") {
+    path += (path.includes("?") ? "&" : "?") + "code=" + encodeURIComponent(state.code || "");
+  } else if (typeof opts.body === "string") {
+    try {
+      const payload = JSON.parse(opts.body);
+      payload.code = state.code || "";
+      opts.body = JSON.stringify(payload);
+    } catch (err) {}
+  }
+  const res = await fetch(path, opts);
   const data = await res.json();
   if (!res.ok || data.ok === false) throw new Error(data.error || ("HTTP " + res.status));
   return data;
+}
+function downloadHref(storedName) {
+  return "/api/download/" + encodeURIComponent(storedName) + "?code=" + encodeURIComponent(state.code || "");
+}
+async function copyText(text, okText) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(okText);
+  } catch (err) {
+    toast("复制失败，请手动选择文本");
+  }
+}
+function renderQr(url) {
+  const box = $("qrBox");
+  if (!url) {
+    box.innerHTML = '<span class="qr-fallback">等待分享地址…</span>';
+    return;
+  }
+  if (typeof qrcode !== "function") {
+    box.innerHTML = '<span class="qr-fallback">二维码脚本未加载，请复制分享地址</span>';
+    return;
+  }
+  try {
+    const qr = qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    box.innerHTML = qr.createSvgTag({
+      cellSize: 4,
+      margin: 1,
+      scalable: true,
+      title: { text: "LanDrop 分享地址" },
+      alt: { text: "扫码打开 LanDrop：" + url }
+    });
+  } catch (err) {
+    box.innerHTML = '<span class="qr-fallback">二维码生成失败，请复制分享地址</span>';
+  }
+}
+function renderShare(data) {
+  state.share = data || {};
+  const code = data && data.share_code ? String(data.share_code) : "";
+  const url = data && data.share_url ? String(data.share_url) : "";
+  $("shareCode").textContent = code || "------";
+  $("codeFact").textContent = code || "未读取";
+  $("lanIpFact").textContent = (data && data.lan_ip) ? data.lan_ip : "未检测";
+  $("shareUrl").textContent = url || (location.origin + "/?code=" + encodeURIComponent(code));
+  $("codeInput").value = state.code || "";
+  renderQr($("shareUrl").textContent);
+  if (code && state.code && state.code.toUpperCase() !== code.toUpperCase()) {
+    $("shareHelp").textContent = "当前确认码与接收端不一致，请核对接收端页面上的确认码。";
+  } else {
+    $("shareHelp").textContent = "手机或另一台电脑扫描二维码，或打开局域网地址并填写确认码。";
+  }
 }
 
 // SHA-256 纯 JS 回退：局域网 http:// 下 crypto.subtle 不可用时仍能校验。
@@ -742,19 +898,18 @@ const SHA_K = [
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
 ];
 function sha256Bytes(bytes) {
+  const hasher = createSha256();
+  hasher.update(bytes);
+  return hasher.digest();
+}
+function createSha256() {
   const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
-  const l = bytes.length;
-  const total = Math.ceil((l + 9) / 64) * 64;
-  const data = new Uint8Array(total);
-  data.set(bytes);
-  data[l] = 0x80;
-  const view = new DataView(data.buffer);
-  const bitLen = l * 8;
-  view.setUint32(total - 8, Math.floor(bitLen / 0x100000000));
-  view.setUint32(total - 4, bitLen >>> 0);
+  const block = new Uint8Array(64);
   const w = new Uint32Array(64);
-  for (let off = 0; off < total; off += 64) {
-    for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+  let blockLen = 0;
+  let totalBytes = 0;
+  function compress(data, off) {
+    for (let i = 0; i < 16; i++) w[i] = (data[off + i * 4] << 24) | (data[off + i * 4 + 1] << 16) | (data[off + i * 4 + 2] << 8) | data[off + i * 4 + 3];
     for (let i = 16; i < 64; i++) {
       const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3);
       const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10);
@@ -773,7 +928,43 @@ function sha256Bytes(bytes) {
     H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
     H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
   }
-  return H.map((x) => x.toString(16).padStart(8, "0")).join("");
+  function update(chunk) {
+    const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+    totalBytes += bytes.length;
+    let pos = 0;
+    if (blockLen > 0) {
+      const take = Math.min(64 - blockLen, bytes.length);
+      block.set(bytes.subarray(0, take), blockLen);
+      blockLen += take;
+      pos = take;
+      if (blockLen === 64) {
+        compress(block, 0);
+        blockLen = 0;
+      }
+    }
+    while (pos + 64 <= bytes.length) {
+      compress(bytes, pos);
+      pos += 64;
+    }
+    if (pos < bytes.length) {
+      block.set(bytes.subarray(pos));
+      blockLen = bytes.length - pos;
+    }
+  }
+  function digest() {
+    const totalBits = totalBytes * 8;
+    const paddedLength = blockLen < 56 ? 64 : 128;
+    const tail = new Uint8Array(paddedLength);
+    tail.set(block.subarray(0, blockLen));
+    tail[blockLen] = 0x80;
+    const view = new DataView(tail.buffer);
+    view.setUint32(paddedLength - 8, Math.floor(totalBits / 0x100000000));
+    view.setUint32(paddedLength - 4, totalBits >>> 0);
+    compress(tail, 0);
+    if (paddedLength > 64) compress(tail, 64);
+    return H.map((x) => x.toString(16).padStart(8, "0")).join("");
+  }
+  return { update, digest };
 }
 async function sha256Hex(buffer) {
   try {
@@ -783,6 +974,25 @@ async function sha256Hex(buffer) {
     }
   } catch (err) {}
   return sha256Bytes(new Uint8Array(buffer));
+}
+async function sha256File(file) {
+  // 小文件优先走 WebCrypto；大文件按 1 MB 流式读取，不再整块读进内存。
+  if (file.size <= 2 * 1024 * 1024 && window.crypto && window.crypto.subtle) {
+    try {
+      const buffer = await file.arrayBuffer();
+      const digest = await window.crypto.subtle.digest("SHA-256", buffer);
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch (err) {}
+  }
+  const hasher = createSha256();
+  let offset = 0;
+  while (offset < file.size) {
+    const end = Math.min(file.size, offset + HASH_STREAM_CHUNK);
+    const part = await file.slice(offset, end).arrayBuffer();
+    hasher.update(new Uint8Array(part));
+    offset = end;
+  }
+  return hasher.digest();
 }
 function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
@@ -796,16 +1006,75 @@ function blobToBase64(blob) {
     reader.readAsDataURL(blob);
   });
 }
+let lastQueueRender = 0;
+function renderQueueThrottled(force) {
+  const now = Date.now();
+  if (force || now - lastQueueRender > 80) {
+    lastQueueRender = now;
+    renderQueue();
+  }
+}
+function updateOverallProgress() {
+  if (!state.uploading) return;
+  let total = 0;
+  let done = 0;
+  let active = 0;
+  for (const item of state.queue) {
+    const size = Math.max(1, item.file.size);
+    total += size;
+    done += (size * Math.max(0, Math.min(100, Number(item.progress) || 0))) / 100;
+    if (item.status === "uploading" || item.status === "hashing" || item.status === "preparing") active++;
+  }
+  const pct = total ? (done / total) * 100 : 0;
+  setProgress(pct, "同时上传 " + (state.concurrency || 2) + " 个 · 进行中 " + active + " / " + state.queue.length + " · 总进度 " + pct.toFixed(0) + "%");
+}
+function saveResumeSessions() {
+  if (state.resumeSessions.length) localStorage.setItem("landrop-resume", JSON.stringify(state.resumeSessions));
+  else localStorage.removeItem("landrop-resume");
+  state.resumeSession = state.resumeSessions.length ? state.resumeSessions[0] : null;
+}
+function rememberResume(id, name, size, sha256) {
+  state.resumeSessions = state.resumeSessions.filter((s) => s.id !== id);
+  state.resumeSessions.push({ id, name, size, sha256 });
+  saveResumeSessions();
+}
+function forgetResume(id) {
+  state.resumeSessions = state.resumeSessions.filter((s) => s.id !== id);
+  saveResumeSessions();
+}
+function markActiveUpload(id) {
+  if (!state.activeUploadIds.includes(id)) state.activeUploadIds.push(id);
+}
+function unmarkActiveUpload(id) {
+  state.activeUploadIds = state.activeUploadIds.filter((x) => x !== id);
+}
 function renderQueue() {
   const list = $("queueList");
   if (!state.queue.length) {
     list.innerHTML = "";
     return;
   }
-  list.innerHTML = state.queue.map((item, idx) => `<div class="detail-line" style="padding:6px 0;"><span>${esc(item.file.name)}</span><span>${esc(fmtBytes(item.file.size))}${item.uploadId ? " · 待续传" : ""} <button class="btn-mini pressable tap-target" type="button" data-remove="${idx}">移除</button></span></div>`).join("");
+  list.innerHTML = state.queue.map((item, idx) => {
+    const pct = Math.max(0, Math.min(100, Number(item.progress) || 0));
+    let status = "排队中";
+    if (item.status === "hashing") status = "计算 SHA-256…";
+    else if (item.status === "preparing") status = "准备上传…";
+    else if (item.status === "uploading") status = "上传中 " + pct.toFixed(0) + "%" + (item.totalChunks ? " · " + (item.uploadedChunks || 0) + " / " + item.totalChunks + " 片" : "");
+    else if (item.status === "done") status = "已完成";
+    else if (item.status === "failed") status = "失败：" + (item.error || "未知错误");
+    else if (item.uploadId) status = "待续传";
+    return `<div class="queue-item">
+      <div class="queue-head">
+        <span class="queue-name">${esc(item.file.name)}</span>
+        <span class="queue-size">${esc(fmtBytes(item.file.size))} <button class="btn-mini pressable tap-target" type="button" data-remove="${idx}" ${state.uploading ? "disabled" : ""}>移除</button></span>
+      </div>
+      <div class="queue-status ${item.status === "failed" ? "failed" : ""}">${esc(status)}</div>
+      <div class="queue-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><div style="width:${pct}%;"></div></div>
+    </div>`;
+  }).join("");
 }
 function updateUploadButton() {
-  const label = state.queue.some((item) => item.uploadId) ? "继续上传" : "开始上传";
+  const label = state.queue.some((item) => item.uploadId || item.status === "failed") ? "继续上传" : "开始上传";
   const el = $("uploadBtnLabel");
   if (el) el.textContent = label;
 }
@@ -817,7 +1086,7 @@ function pickFiles(fileList) {
       banner("error", "文件超过 64 MB 上限：" + f.name);
       log("拒绝过大文件：" + f.name, "error");
     } else {
-      state.queue.push({ file: f });
+      state.queue.push({ file: f, progress: 0, status: "queued", uploadedChunks: 0, totalChunks: 0, uploadId: null, error: "" });
       added++;
     }
   }
@@ -839,8 +1108,14 @@ function sleepMs(ms) {
 async function findResumeTarget(item, file, hash) {
   const candidates = [];
   if (item.uploadId) candidates.push(item.uploadId);
-  if (state.resumeSession && state.resumeSession.name === file.name && state.resumeSession.size === file.size && state.resumeSession.sha256 === hash) {
-    candidates.push(state.resumeSession.id);
+  const savedSessions = state.resumeSessions.slice();
+  if (state.resumeSession) savedSessions.push(state.resumeSession);
+  for (const saved of savedSessions) {
+    if (!saved || !saved.id || candidates.includes(saved.id)) continue;
+    if (saved.id !== item.uploadId && state.activeUploadIds.includes(saved.id)) continue;
+    if (saved.name === file.name && saved.size === file.size && saved.sha256 === hash) {
+      candidates.push(saved.id);
+    }
   }
   for (const cid of candidates) {
     try {
@@ -874,47 +1149,72 @@ async function sendChunkWithRetry(id, index, data, totalChunks) {
 }
 async function uploadOne(item) {
   const file = item.file;
-  const buffer = await file.arrayBuffer();
-  const hash = await sha256Hex(buffer);
-  setProgress(0, "准备上传 " + file.name + "（" + fmtBytes(file.size) + "）");
-  let init = await findResumeTarget(item, file, hash);
-  if (init) {
+  let activeId = null;
+  try {
+    item.status = "hashing";
+    item.error = "";
+    item.progress = 0;
+    renderQueueThrottled(true);
+    updateOverallProgress();
+    const hash = await sha256File(file);
+    item.hash = hash;
+    item.status = "preparing";
+    renderQueueThrottled(true);
+    updateOverallProgress();
+    const previousUploadId = item.uploadId;
+    let init = await findResumeTarget(item, file, hash);
+    if (init && state.activeUploadIds.includes(init.id)) init = null;
+    if (init) {
+      log("续传上传：" + file.name + "（从第 " + ((init.next_index || 0) + 1) + " 片开始）");
+    } else {
+      if (previousUploadId) forgetResume(previousUploadId);
+      init = await api("/api/upload/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: file.name, size: file.size, sha256: hash, chunk_size: CHUNK_SIZE })
+      });
+      init.next_index = 0;
+    }
     item.uploadId = init.id;
-    state.currentUpload = { id: init.id, total: init.total_chunks, name: file.name };
-    state.resumeSession = { id: init.id, name: file.name, size: file.size, sha256: hash };
-    localStorage.setItem("landrop-resume", JSON.stringify(state.resumeSession));
-    setProgress(init.total_chunks ? (init.next_index / init.total_chunks) * 100 : 0, "续传 " + file.name + " · 从第 " + (init.next_index + 1) + " / " + init.total_chunks + " 片继续");
-    log("续传上传：" + file.name + "（从第 " + (init.next_index + 1) + " 片开始）");
-  } else {
-    init = await api("/api/upload/init", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: file.name, size: file.size, sha256: hash, chunk_size: CHUNK_SIZE })
-    });
-    init.next_index = 0;
-    item.uploadId = init.id;
-    state.currentUpload = { id: init.id, total: init.total_chunks, name: file.name };
-    state.resumeSession = { id: init.id, name: file.name, size: file.size, sha256: hash };
-    localStorage.setItem("landrop-resume", JSON.stringify(state.resumeSession));
+    item.totalChunks = init.total_chunks;
+    item.uploadedChunks = init.next_index || 0;
+    item.progress = init.total_chunks ? (item.uploadedChunks / init.total_chunks) * 100 : 0;
+    item.status = "uploading";
+    markActiveUpload(init.id);
+    activeId = init.id;
+    rememberResume(init.id, file.name, file.size, hash);
+    renderQueueThrottled(true);
+    updateOverallProgress();
+    const chunkSize = init.chunk_size || CHUNK_SIZE;
+    let completed = init.next_index || 0;
+    for (let i = completed; i < init.total_chunks; i++) {
+      const start = i * chunkSize;
+      const end = Math.min(file.size, start + chunkSize);
+      const b64 = await blobToBase64(file.slice(start, end));
+      const res = await sendChunkWithRetry(init.id, i, b64, init.total_chunks);
+      completed = res.next_index !== undefined ? res.next_index : init.total_chunks;
+      item.uploadedChunks = completed;
+      item.progress = init.total_chunks ? (completed / init.total_chunks) * 100 : 100;
+      renderQueueThrottled();
+      updateOverallProgress();
+    }
+    item.uploadId = null;
+    item.uploadedChunks = init.total_chunks;
+    item.progress = 100;
+    item.status = "done";
+    unmarkActiveUpload(init.id);
+    activeId = null;
+    forgetResume(init.id);
+    renderQueueThrottled(true);
+    log("上传完成：" + file.name + " · SHA-256 " + hash.slice(0, 12) + "…", "ok");
+    return init;
+  } catch (err) {
+    if (activeId) unmarkActiveUpload(activeId);
+    item.status = "failed";
+    item.error = err && err.message ? err.message : String(err);
+    renderQueueThrottled(true);
+    throw err;
   }
-  const chunkSize = init.chunk_size || CHUNK_SIZE;
-  let completed = init.next_index || 0;
-  for (let i = completed; i < init.total_chunks; i++) {
-    const start = i * chunkSize;
-    const end = Math.min(file.size, start + chunkSize);
-    const b64 = await blobToBase64(file.slice(start, end));
-    const res = await sendChunkWithRetry(init.id, i, b64, init.total_chunks);
-    completed = res.next_index !== undefined ? res.next_index : init.total_chunks;
-    const percent = init.total_chunks ? (completed / init.total_chunks) * 100 : 100;
-    setProgress(percent, "上传 " + file.name + " · 分片 " + completed + " / " + init.total_chunks + " · SHA-256 " + hash.slice(0, 12) + "…");
-  }
-  state.currentUpload = null;
-  item.uploadId = null;
-  state.resumeSession = null;
-  localStorage.removeItem("landrop-resume");
-  setProgress(100, "已上传并校验：" + file.name);
-  log("上传完成：" + file.name + " · SHA-256 " + hash.slice(0, 12) + "…", "ok");
-  return init;
 }
 async function uploadQueue() {
   if (state.uploading) return;
@@ -924,32 +1224,67 @@ async function uploadQueue() {
   }
   state.uploading = true;
   $("uploadBtn").disabled = true;
+  $("concurrencySelect").disabled = true;
   $("statusTitle").textContent = "正在上传";
-  $("statusNote").textContent = "逐片发送中…";
+  $("statusNote").textContent = "同时上传 " + (state.concurrency || 2) + " 个文件…";
+  const batch = state.queue.slice();
+  let nextIndex = 0;
   let okCount = 0;
+  const failures = [];
+  const workerCount = Math.min(Math.max(1, state.concurrency || 2), batch.length);
+  const workers = [];
+  for (let w = 0; w < workerCount; w++) {
+    workers.push((async () => {
+      while (true) {
+        const idx = nextIndex;
+        nextIndex++;
+        if (idx >= batch.length) break;
+        const item = batch[idx];
+        item.status = "queued";
+        item.error = "";
+        renderQueueThrottled(true);
+        try {
+          await uploadOne(item);
+          item.status = "done";
+          item.progress = 100;
+          okCount++;
+        } catch (err) {
+          item.status = "failed";
+          item.error = err && err.message ? err.message : String(err);
+          failures.push(item);
+          log("上传失败：" + item.file.name + "：" + item.error, "error");
+        }
+        renderQueueThrottled(true);
+        updateOverallProgress();
+      }
+    })());
+  }
   try {
-    for (const item of state.queue) {
-      await uploadOne(item);
-      okCount++;
+    await Promise.all(workers);
+    state.queue = state.queue.filter((item) => item.status !== "done");
+    renderQueue();
+    updateUploadButton();
+    if (failures.length) {
+      banner("error", "上传完成：" + okCount + " 个成功，" + failures.length + " 个失败。失败条目已保留，可点击“继续上传”重试。");
+      setProgress(0, "部分上传失败：" + failures.length + " 个待重试");
+    } else {
+      banner("ok", "上传完成并校验通过：" + okCount + " 个文件");
+      markDone("校验完成");
+      launchDroplet($("uploadBtn"), $("statusCard"));
+      setProgress(100, "全部上传完成：" + okCount + " 个文件");
     }
-    state.queue = [];
-    renderQueue();
-    updateUploadButton();
-    banner("ok", "上传完成并校验通过：" + okCount + " 个文件");
-    markDone("校验完成");
-    launchDroplet($("uploadBtn"), $("statusCard"));
     await loadFiles();
+    await loadHistory();
   } catch (err) {
-    banner("error", "上传中断：" + err.message + "。已保留上传会话，点击“继续上传”从已完成分片继续。");
-    log("上传中断：" + err.message, "error");
-    state.currentUpload = null;
-    renderQueue();
-    updateUploadButton();
-    setProgress(0, "上传中断，可点击“继续上传”续传");
+    banner("error", "上传中断：" + (err && err.message ? err.message : String(err)));
+    log("上传中断：" + (err && err.message ? err.message : String(err)), "error");
+    loadHistory();
   } finally {
     state.uploading = false;
     $("uploadBtn").disabled = false;
+    $("concurrencySelect").disabled = false;
     updateUploadButton();
+    renderQueue();
   }
 }
 function renderFiles() {
@@ -966,7 +1301,7 @@ function renderFiles() {
     card.tabIndex = 0;
     card.setAttribute("role", "button");
     card.setAttribute("aria-label", "查看 " + item.name + " 详情");
-    const href = "/api/download/" + encodeURIComponent(item.stored_name);
+    const href = downloadHref(item.stored_name);
     card.innerHTML = `<div class="pkg-inner">
       <div class="pkg-head">
         <div>
@@ -1016,6 +1351,43 @@ async function loadFiles() {
   } catch (err) {
     banner("error", "读取接收列表失败：" + err.message);
     log("读取接收列表失败：" + err.message, "error");
+  }
+}
+function renderHistory() {
+  const list = $("historyList");
+  $("historyHint").textContent = state.history.length + " 条记录";
+  list.innerHTML = "";
+  if (!state.history.length) {
+    list.innerHTML = `<div class="empty-state">还没有上传历史。完成、取消、失败或过期的上传会记录在这里。</div>`;
+    return;
+  }
+  const labels = { completed: "已完成", failed: "校验失败", aborted: "已取消", expired: "已过期" };
+  for (const item of state.history) {
+    const row = document.createElement("div");
+    row.className = "history-item";
+    const status = String(item.status || "");
+    const label = labels[status] || status || "未知";
+    const badge = status === "completed" ? "installed" : (status === "failed" ? "update" : "free");
+    const detail = item.error ? String(item.error) : ("SHA-256 " + String(item.sha256 || "").slice(0, 16) + "…");
+    row.innerHTML = `<div class="pkg-head">
+      <div>
+        <div class="pkg-name">${esc(item.name)}</div>
+        <div class="pkg-import">${esc(item.stored_name)} · ${esc(fmtBytes(item.size))} · ${esc(fmtTime(item.finished_at))}</div>
+      </div>
+      <span class="badge ${badge}">${esc(label)}</span>
+    </div>
+    <div class="pkg-desc">${esc(detail)}</div>`;
+    list.appendChild(row);
+  }
+}
+async function loadHistory() {
+  try {
+    const data = await api("/api/history");
+    state.history = data.history || [];
+    renderHistory();
+  } catch (err) {
+    $("historyHint").textContent = "读取失败";
+    $("historyList").innerHTML = `<div class="empty-state">读取上传历史失败：${esc(err.message)}</div>`;
   }
 }
 async function deleteFile(item) {
@@ -1091,36 +1463,49 @@ function closeDetail() {
 }
 async function copyDownloadLink() {
   if (!state.detailPkg) return;
-  const link = location.origin + "/api/download/" + encodeURIComponent(state.detailPkg.stored_name);
-  try {
-    await navigator.clipboard.writeText(link);
-    toast("已复制下载链接");
-  } catch (err) {
-    toast("复制失败，请手动复制地址栏中的下载链接");
-  }
+  const link = location.origin + downloadHref(state.detailPkg.stored_name);
+  await copyText(link, "已复制下载链接");
 }
 async function loadHealth() {
   try {
     const data = await api("/api/health");
     state.health = data;
+    const queryCode = new URLSearchParams(location.search).get("code");
+    state.code = (queryCode || data.share_code || "").trim();
     $("appVersion").textContent = data.version;
     $("repoFact").textContent = data.dir;
     $("packagesFact").textContent = location.origin;
     $("updateFact").textContent = data.name;
+    renderShare(data);
     setService(true, "本地服务已连接");
     await loadFiles();
+    await loadHistory();
     const raw = localStorage.getItem("landrop-resume");
     if (raw) {
       try {
         const saved = JSON.parse(raw);
-        const st = await api("/api/upload/status/" + encodeURIComponent(saved.id));
-        state.resumeSession = { id: st.id, name: st.name, size: st.size, sha256: st.sha256 };
-        banner("ok", "发现未完成上传：" + st.name + "（" + st.next_index + " / " + st.total_chunks + " 片已收），重新选择同一个文件后会自动续传。");
-        log("发现未完成上传：" + st.name + "（" + st.next_index + "/" + st.total_chunks + "）");
-        setProgress(st.total_chunks ? (st.next_index / st.total_chunks) * 100 : 0, "未完成上传：" + st.name + " · 等待重新选择文件续传");
+        const savedList = Array.isArray(saved) ? saved : (saved && saved.id ? [saved] : []);
+        const live = [];
+        for (const s of savedList) {
+          if (!s || !s.id) continue;
+          try {
+            const st = await api("/api/upload/status/" + encodeURIComponent(s.id));
+            live.push({ id: st.id, name: st.name, size: st.size, sha256: st.sha256 });
+          } catch (e) {}
+        }
+        state.resumeSessions = live;
+        saveResumeSessions();
+        if (live.length) {
+          banner("ok", "发现 " + live.length + " 个未完成上传：" + live.map((x) => x.name).join("、") + "，重新选择相同文件后会自动续传。");
+          log("发现 " + live.length + " 个未完成上传");
+          setProgress(0, "未完成上传：" + live.length + " 个 · 等待重新选择文件续传");
+        } else {
+          localStorage.removeItem("landrop-resume");
+        }
       } catch (e) {
         localStorage.removeItem("landrop-resume");
-        state.resumeSession = null;
+        state.resumeSessions = [];
+        saveResumeSessions();
       }
     }
   } catch (err) {
@@ -1151,7 +1536,7 @@ function initNav() {
       $("helpPanel").classList.toggle("show", view === "help");
       if (view !== "help") {
         $("pageTitle").textContent = "局域网传文件";
-        $("pageSub").textContent = "同一 Wi-Fi，浏览器打开即可互传";
+        $("pageSub").textContent = "同一 Wi-Fi，扫码或确认码即可互传";
       } else {
         $("pageTitle").textContent = "使用说明";
         $("pageSub").textContent = "连接、分片上传与 SHA-256 校验";
@@ -1189,7 +1574,39 @@ function init() {
     pickFiles(ev.dataTransfer ? ev.dataTransfer.files : []);
   });
   $("uploadBtn").addEventListener("click", uploadQueue);
-  $("refreshBtn").addEventListener("click", loadFiles);
+  const savedConcurrency = Number(localStorage.getItem("landrop-concurrency"));
+  if (Number.isInteger(savedConcurrency) && savedConcurrency >= 1 && savedConcurrency <= 3) state.concurrency = savedConcurrency;
+  $("concurrencySelect").value = String(state.concurrency);
+  $("concurrencySelect").addEventListener("change", () => {
+    const v = Number($("concurrencySelect").value);
+    if (!Number.isInteger(v) || v < 1 || v > 3) return;
+    state.concurrency = v;
+    localStorage.setItem("landrop-concurrency", String(v));
+  });
+  $("refreshBtn").addEventListener("click", () => {
+    loadFiles();
+    loadHistory();
+  });
+  $("copyCodeBtn").addEventListener("click", () => {
+    const code = $("shareCode").textContent.trim();
+    if (!code || code === "------") return toast("确认码尚未读取");
+    copyText(code, "已复制确认码");
+  });
+  $("copyShareBtn").addEventListener("click", () => {
+    const url = $("shareUrl").textContent.trim();
+    if (!url || url === "正在读取…") return toast("分享地址尚未读取");
+    copyText(url, "已复制分享地址");
+  });
+  $("codeInput").addEventListener("input", () => {
+    state.code = $("codeInput").value.trim();
+    if (state.share && state.share.share_code) {
+      const same = state.code.toUpperCase() === String(state.share.share_code).toUpperCase();
+      $("shareHelp").textContent = same
+        ? "手机或另一台电脑扫描二维码，或打开局域网地址并填写确认码。"
+        : "当前确认码与接收端不一致，请核对接收端页面上的确认码。";
+    }
+  });
+  $("codeInput").addEventListener("change", () => renderFiles());
   $("queueList").addEventListener("click", (ev) => {
     const btn = ev.target.closest("[data-remove]");
     if (!btn || state.uploading) return;
@@ -1200,11 +1617,12 @@ function init() {
     renderQueue();
     updateUploadButton();
     if (item.uploadId) {
+      forgetResume(item.uploadId);
       api("/api/upload/abort", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: item.uploadId })
-      }).catch(() => {});
+      }).then(() => loadHistory()).catch(() => {});
     }
   });
   $("detailClose").addEventListener("click", closeDetail);
