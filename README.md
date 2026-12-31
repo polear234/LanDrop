@@ -31,7 +31,7 @@ LanDrop 是一个运行在本机的局域网文件互传工具。服务用 Chron
 - **流式哈希** — 小文件（≤ 2 MB）优先使用 WebCrypto，大文件按 1 MB 分块读取并用纯 JS 增量 SHA-256 计算校验值，不再把整个文件读进浏览器内存；上传仍按 256 KB 分片发送，服务端逐片追加到 `.parts`。
 - **安全文件名** — 原始文件名保留在元数据中；实际落盘名会去除路径分隔符并替换非 ASCII/特殊字符，避免目录穿越与 CBE Windows 窄字符问题。
 - **App Craft Pro V3.0 工作台 UI** — 扫码分享卡片、确认码输入、拖拽上传、分片进度、SHA-256 状态、文件卡片、双主题、原位缩放详情、飞珠与星花完成礼；体检 100/100。
-- **Android APK（arm64）** — 原生 WebView 壳内置同一份 LanDrop 引擎与 UI，打开后自动启动本机服务并进入工作台；支持系统文件选择与下载到手机下载目录。
+- **Android APK（arm64）** — 原生 WebView 壳内置同一份 LanDrop 引擎与 UI，打开后自动启动本机服务并进入工作台；支持系统文件选择与下载到手机下载目录；兼容通过 `ClipData` 返回选中文件的文档选择器（如三星“我的文件”）。
 - **Windows / Linux 桌面快捷方式与开始菜单** — MSI 和 deb 安装后在桌面、开始菜单（Linux 为应用菜单）创建 LanDrop 入口；启动器自动启动服务并打开 UI，不显示命令行或终端窗口。
 - **CBE 与解释器双路径** — `chpp run` 与 `chpp cbe` 产物都通过同一份 smoke 测试。
 
@@ -64,7 +64,7 @@ export ANDROID_HOME=/path/to/android-sdk
 export JAVA_HOME=/path/to/jdk-17
 export CHPP=/path/to/chpp
 sh android/build.sh
-# 产物：dist/landrop-0.8.0-android-arm64.apk
+# 产物：dist/landrop-0.8.1-android-arm64.apk
 ```
 
 APK 的原生引擎由 `chpp aot landrop.chpp --target android arm64` 生成，打包为 `lib/arm64-v8a/liblandrop.so`；安装时需要允许未知来源。
@@ -141,6 +141,7 @@ node "$HOME/.dsh/skills/app-craft-pro/scripts/audit.mjs" ui/index.html
 - 实际落盘文件名清洗为 ASCII，原始文件名保存在列表元数据中；下载的 `Content-Disposition` 使用落盘名。
 - 浏览器在 `http://` 局域网地址下通常没有 `crypto.subtle`，因此 UI 自带纯 JS SHA-256 回退；本机 `http://localhost` 可直接使用 WebCrypto。
 - Android APK 仅提供 arm64；服务随 Activity 生命周期运行（退出应用会停止服务），未实现前台服务/开机自启。接收文件在应用私有目录，卸载应用会一并删除。当前开发机没有 Android 设备/模拟器，APK 已完成签名与结构校验，真机 WebView 文件选择、下载和 Wi-Fi IP 探测流程仍需设备验证。
+- Android 0.8.1 修复了部分文件管理器（如三星“我的文件”）把选中文件放在 `ClipData` 时页面收不到选择结果的问题；如仍遇到无法选择或上传，请用 `adb logcat -s LanDrop` 查看文件选择结果与 JS 控制台日志。
 - Windows 启动器默认把接收目录放在 `%LOCALAPPDATA%\LanDrop\received`；如果手动运行 `landrop.exe`，仍按 `LANDROP_DIR` 或当前目录的 `received/` 存放。
 
 ## License

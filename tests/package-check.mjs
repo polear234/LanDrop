@@ -54,6 +54,8 @@ includes("android/app/src/main/java/com/landrop/app/MainActivity.java", [
   "api/health",
   "onShowFileChooser",
   "ACTION_OPEN_DOCUMENT",
+  "getClipData",
+  "extractPickedUris",
   "DownloadManager",
 ]);
 includes("android/build.sh", [

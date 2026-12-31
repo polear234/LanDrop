@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- **修复 Android 选择文件后没有反应 / 无法上传**：`onActivityResult` 先读取 `Intent.getClipData()` 中的 URI，再回退 `Intent.getData()` 与 `FileChooserParams.parseResult()`，兼容三星“我的文件”等把单选/多选结果放在 `clipData` 的文档选择器；此前直接使用 `parseResult` 会得到 `null`，页面收不到 `change` 事件。
+- 增加文件选择结果与 WebView JS 控制台的 Logcat 日志（TAG `LanDrop`），便于后续排查；保留 `ACTION_OPEN_DOCUMENT`、多选与取消处理。
+- 版本号提升到 `0.8.1`；README / ROADMAP 同步。
+
 ## 0.8.0
 
 - **Android APK（arm64）**：新增 `android/` 原生 WebView 壳与 Gradle-less 构建脚本；用 Chronospp AOT 把同一份 `landrop.chpp` 交叉编译为 `lib/arm64-v8a/liblandrop.so`，Activity 把 UI 资源提取到应用私有目录，启动本机服务（自动探测 Wi-Fi IPv4、随机确认码）并在 `/api/health` 通过后加载 LanDrop UI；支持 WebView 文件选择（`ACTION_OPEN_DOCUMENT`）、下载到系统下载目录、返回键处理与退出清理。

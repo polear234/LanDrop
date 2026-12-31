@@ -23,7 +23,7 @@ import "fs"
 import "os"
 import "crypto"
 
-const APP_VERSION = "0.8.0"
+const APP_VERSION = "0.8.1"
 const DEFAULT_PORT = 8792
 const DEFAULT_UPLOAD_TTL = 3600
 const MAX_FILE_SIZE = 67108864

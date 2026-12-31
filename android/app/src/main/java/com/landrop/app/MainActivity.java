@@ -2,6 +2,7 @@ package com.landrop.app;
 
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -16,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.DownloadListener;
+import android.webkit.ConsoleMessage;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -124,6 +126,13 @@ public class MainActivity extends Activity {
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
+                Log.d(TAG, "JS: " + consoleMessage.message() + " ("
+                        + consoleMessage.sourceId() + ":" + consoleMessage.lineNumber() + ")");
+                return true;
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
@@ -370,14 +379,56 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQUEST) {
-            if (fileCallback != null) {
-                Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
-                fileCallback.onReceiveValue(result);
-                fileCallback = null;
+            ValueCallback<Uri[]> callback = fileCallback;
+            fileCallback = null;
+            if (callback != null) {
+                Uri[] result = extractPickedUris(resultCode, data);
+                Log.d(TAG, "file chooser result: "
+                        + (result == null ? "cancelled/empty" : result.length + " file(s)"));
+                callback.onReceiveValue(result);
             }
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    // Some document pickers (for example Samsung My Files) return the selected
+    // files only in Intent.getClipData(), with Intent.getData() == null. Read
+    // clipData first, then the single data URI, and finally WebView's parser.
+    private static Uri[] extractPickedUris(int resultCode, Intent data) {
+        if (resultCode != RESULT_OK || data == null) {
+            return null;
+        }
+        ArrayList<Uri> picked = new ArrayList<>();
+        ClipData clip = data.getClipData();
+        if (clip != null) {
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                Uri uri = clip.getItemAt(i).getUri();
+                if (uri != null) {
+                    picked.add(uri);
+                }
+            }
+        }
+        if (picked.isEmpty()) {
+            Uri single = data.getData();
+            if (single != null) {
+                picked.add(single);
+            }
+        }
+        if (picked.isEmpty()) {
+            Uri[] parsed = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if (parsed != null) {
+                for (Uri uri : parsed) {
+                    if (uri != null) {
+                        picked.add(uri);
+                    }
+                }
+            }
+        }
+        if (picked.isEmpty()) {
+            return null;
+        }
+        return picked.toArray(new Uri[0]);
     }
 
     @Override

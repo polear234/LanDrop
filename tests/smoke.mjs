@@ -118,7 +118,7 @@ async function uploadAll(name, bytes, chunkSize) {
 try {
   const health0 = await waitForServer();
   assert(health0.ok && health0.app === "landrop", "health failed: " + JSON.stringify(health0));
-  assert(health0.version === "0.8.0", "version mismatch: " + health0.version);
+  assert(health0.version === "0.8.1", "version mismatch: " + health0.version);
   assert(health0.upload_ttl_seconds === 3600 && health0.expired_uploads === 0, "default upload TTL mismatch: " + JSON.stringify(health0));
   assert(health0.name === "Smoke LanDrop", "name mismatch: " + health0.name);
   assert(health0.files === 0 && health0.total_bytes === 0, "fresh server should have no files");
