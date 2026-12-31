@@ -16,11 +16,7 @@
           <Environment Id="UiEnv" Name="LANDROP_UI" Value="[INSTALLDIR]ui" Permanent="no" Part="last" Action="set" System="yes" />
           </Component>
           <Component Id="MainLauncher" Guid="*" Win64="yes">
-            <File Id="LauncherExe" Source="$(var.launcher)" Name="landrop-launcher.exe" KeyPath="yes">
-              <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="LanDrop" Description="LanDrop - local network file transfer" WorkingDirectory="INSTALLDIR" Advertise="no" />
-              <Shortcut Id="StartMenuShortcut" Directory="ApplicationProgramsFolder" Name="LanDrop" Description="LanDrop - local network file transfer" WorkingDirectory="INSTALLDIR" Advertise="no" />
-            </File>
-            <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+            <File Id="LauncherExe" Source="$(var.launcher)" Name="landrop-launcher.exe" KeyPath="yes" />
           </Component>
           <Component Id="Top_README_md" Guid="*" Win64="yes">
             <File Id="F_README_md" Source="README.md" KeyPath="yes" />
@@ -50,13 +46,26 @@
         </Directory>
       </Directory>
       <Directory Id="ProgramMenuFolder">
-        <Directory Id="ApplicationProgramsFolder" Name="LanDrop" />
+        <Directory Id="ApplicationProgramsFolder" Name="LanDrop">
+          <Component Id="StartMenuShortcutComponent" Guid="*">
+            <Shortcut Id="StartMenuShortcut" Name="LanDrop" Description="LanDrop - local network file transfer" Target="[INSTALLDIR]landrop-launcher.exe" WorkingDirectory="INSTALLDIR" />
+            <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+            <RegistryValue Root="HKCU" Key="Software\Chronospp\LanDrop" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
       </Directory>
-      <Directory Id="DesktopFolder" Name="Desktop" />
+      <Directory Id="DesktopFolder" Name="Desktop">
+        <Component Id="DesktopShortcutComponent" Guid="*">
+          <Shortcut Id="DesktopShortcut" Name="LanDrop" Description="LanDrop - local network file transfer" Target="[INSTALLDIR]landrop-launcher.exe" WorkingDirectory="INSTALLDIR" />
+          <RegistryValue Root="HKCU" Key="Software\Chronospp\LanDrop" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
     </Directory>
     <Feature Id="MainFeature" Title="LanDrop" Level="1">
       <ComponentRef Id="MainExe" />
       <ComponentRef Id="MainLauncher" />
+      <ComponentRef Id="StartMenuShortcutComponent" />
+      <ComponentRef Id="DesktopShortcutComponent" />
       <ComponentRef Id="C_ui_index_html" />
       <ComponentRef Id="C_ui_qrcode_js" />
       <ComponentRef Id="C_examples_README_md" />
