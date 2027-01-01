@@ -118,11 +118,13 @@ async function uploadAll(name, bytes, chunkSize) {
 try {
   const health0 = await waitForServer();
   assert(health0.ok && health0.app === "landrop", "health failed: " + JSON.stringify(health0));
-  assert(health0.version === "0.8.1", "version mismatch: " + health0.version);
+  assert(health0.version === "0.9.0", "version mismatch: " + health0.version);
   assert(health0.upload_ttl_seconds === 3600 && health0.expired_uploads === 0, "default upload TTL mismatch: " + JSON.stringify(health0));
   assert(health0.name === "Smoke LanDrop", "name mismatch: " + health0.name);
   assert(health0.files === 0 && health0.total_bytes === 0, "fresh server should have no files");
   assert(health0.history_count === 0, "fresh server should have no history: " + JSON.stringify(health0));
+  assert(health0.max_file_size === 2147483648 && health0.max_chunk_size === 1048576 && health0.max_chunks === 32768,
+    "upload limits in health mismatch: " + JSON.stringify(health0));
   assert(health0.share_code === CODE && health0.code_required === true, "share code health mismatch: " + JSON.stringify(health0));
   assert(health0.lan_ip === "192.168.1.20", "LAN IP override mismatch: " + JSON.stringify(health0));
   assert(health0.share_url === `http://192.168.1.20:${port}/?code=${CODE}`, "share URL mismatch: " + JSON.stringify(health0));
@@ -134,6 +136,8 @@ try {
   assert(page.includes("historyList") && page.includes("上传历史"), "history UI markers missing");
   assert(page.includes("concurrencySelect") && page.includes("同时上传") && page.includes("queue-progress"), "concurrency UI markers missing");
   assert(page.includes("HASH_STREAM_CHUNK") && page.includes("sha256File") && page.includes("createSha256"), "streaming hash UI markers missing");
+  assert(page.includes("单文件上限 2 GB") && page.includes("const MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024") &&
+    page.includes("const CHUNK_SIZE = 1024 * 1024"), "2 GB upload UI markers missing");
   const qrlib = await (await fetch(base + "/qrcode.js")).text();
   assert(qrlib.includes("QR Code Generator for JavaScript"), "QR library not served");
   const files0 = await getJson("/api/files");
@@ -291,6 +295,27 @@ try {
   const finalHealth = await getJson("/api/health");
   assert(finalHealth.ok && finalHealth.files === 2 && finalHealth.active_uploads === 0, "health after resume mismatch: " + JSON.stringify(finalHealth));
 
+  // 2 GB upload boundary: 2 GB init is accepted; 2 GB + 1 and oversized chunk/count are rejected.
+  const maxInit = await post("/api/upload/init", { name: "max-2gb.bin", size: 2147483648, sha256: "a".repeat(64), chunk_size: 1048576, code: CODE });
+  assert(maxInit.ok && maxInit.total_chunks === 2048 && maxInit.size === 2147483648 && maxInit.chunk_size === 1048576,
+    "2 GB init mismatch: " + JSON.stringify(maxInit));
+  const overSize = await post("/api/upload/init", { name: "over-2gb.bin", size: 2147483649, sha256: "a".repeat(64), chunk_size: 1048576, code: CODE });
+  assert(overSize.ok === false && /2 GB/.test(overSize.error || ""), "2 GB + 1 should be rejected: " + JSON.stringify(overSize));
+  const overChunk = await post("/api/upload/init", { name: "over-chunk.bin", size: 1, sha256: "a".repeat(64), chunk_size: 1048577, code: CODE });
+  assert(overChunk.ok === false && /chunk_size/.test(overChunk.error || ""), "1 MB + 1 chunk should be rejected: " + JSON.stringify(overChunk));
+  const tooManyChunks = await post("/api/upload/init", { name: "too-many.bin", size: 2147483648, sha256: "a".repeat(64), chunk_size: 65535, code: CODE });
+  assert(tooManyChunks.ok === false && /分片数量/.test(tooManyChunks.error || ""), "too many chunks should be rejected: " + JSON.stringify(tooManyChunks));
+  const maxAbort = await post("/api/upload/abort", { id: maxInit.id, code: CODE });
+  assert(maxAbort.ok, "2 GB init session should abort cleanly: " + JSON.stringify(maxAbort));
+
+  // One 1 MB chunk plus a tail chunk exercises the default 1 MB request path and streaming server hash.
+  const chunk1mb = Buffer.alloc(1024 * 1024 + 37);
+  for (let i = 0; i < chunk1mb.length; i++) chunk1mb[i] = (i * 31 + 7) & 0xff;
+  const oneMb = await uploadAll("chunk-1mb.bin", chunk1mb, 1024 * 1024);
+  assert(oneMb.init.total_chunks === 2 && oneMb.last.ok && oneMb.last.verified === true && oneMb.last.file.size === chunk1mb.length &&
+    oneMb.last.file.sha256 === sha256(chunk1mb), "1 MB chunk upload mismatch: " + JSON.stringify(oneMb.last));
+  assert(fs.readFileSync(path.join(dataDir, "chunk-1mb.bin")).equals(chunk1mb), "1 MB chunk stored bytes differ");
+
   // Upload session TTL cleanup: idle sessions expire, chunks extend the deadline, restart also cleans up.
   // TTL 设成 1 秒，sleep 都是硬等，机器很慢的时候别把断言放宽成 0。
   server.kill();
@@ -344,7 +369,7 @@ try {
   const ttlHistory2 = await getJson("/api/history");
   assert(ttlHistory2.ok && ttlHistory2.count === 2 && ttlHistory2.history[0].status === "expired" && ttlHistory2.history[0].name === "ttl-restart.bin" && ttlHistory2.history[1].name === "ttl.bin", "expired restart history mismatch: " + JSON.stringify(ttlHistory2));
 
-  console.log(`PASS landrop smoke [${mode}]: health/share-code-qr/history/init-validation/chunked-binary/sha-verify/download/order-abort/zero-byte/mismatch/list/delete/restart/resume-status/ttl/errors`);
+  console.log(`PASS landrop smoke [${mode}]: health/share-code-qr/history/init-validation/chunked-binary/sha-verify/download/order-abort/zero-byte/mismatch/list/delete/restart/resume-status/2gb-limit/1mb-chunk/ttl/errors`);
   console.log("dir=" + dataDir);
 } catch (err) {
   console.error("FAIL landrop smoke [" + mode + "]: " + err.message);

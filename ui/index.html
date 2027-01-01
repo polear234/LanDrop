@@ -500,7 +500,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
                 <div id="dropZone" class="field selectable-body" style="min-height: 118px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; border-style: dashed; cursor: pointer;">
                   <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
                   <span>把文件拖到这里，或点击选择文件</span>
-                  <span style="color: var(--ink-muted); font-size: 12px;">单文件上限 64 MB · 分片 256 KB · SHA-256 校验</span>
+                  <span style="color: var(--ink-muted); font-size: 12px;">单文件上限 2 GB · 分片 1 MB · SHA-256 校验</span>
                 </div>
                 <input id="fileInput" type="file" multiple style="display:none;" />
                 <div class="queue-list" id="queueList" style="margin-top: 12px;"></div>
@@ -658,7 +658,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
           <div class="help-step">
             <div class="help-step-index">02 · DROP</div>
             <h3>拖入文件并开始上传</h3>
-            <p>浏览器把文件按 256 KB 分片发送，服务端逐片追加到暂存文件；单文件上限 64 MB。上传中断后可点击“继续上传”，服务端会按已收到的分片继续；刷新页面后重新选择同一个文件也能续传。</p>
+            <p>浏览器把文件按 1 MB 分片发送，服务端逐片追加到暂存文件；单文件上限 2 GB。上传中断后可点击“继续上传”，服务端会按已收到的分片继续；刷新页面后重新选择同一个文件也能续传。</p>
           </div>
           <div class="help-step">
             <div class="help-step-index">03 · VERIFY</div>
@@ -694,8 +694,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(15, 118, 1
 <script>
 const $ = (id) => document.getElementById(id);
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const MAX_FILE_SIZE = 64 * 1024 * 1024;
-const CHUNK_SIZE = 256 * 1024;
+const MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024;
+const CHUNK_SIZE = 1024 * 1024;
 const HASH_STREAM_CHUNK = 1024 * 1024;
 const state = {
   files: [],
@@ -727,7 +727,8 @@ function fmtBytes(n) {
   const v = Number(n) || 0;
   if (v < 1024) return v + " B";
   if (v < 1024 * 1024) return (v / 1024).toFixed(1) + " KB";
-  return (v / 1024 / 1024).toFixed(1) + " MB";
+  if (v < 1024 * 1024 * 1024) return (v / 1024 / 1024).toFixed(1) + " MB";
+  return (v / 1024 / 1024 / 1024).toFixed(2) + " GB";
 }
 function fmtTime(ts) {
   const n = Number(ts);
@@ -1083,7 +1084,7 @@ function pickFiles(fileList) {
   let added = 0;
   for (const f of incoming) {
     if (f.size > MAX_FILE_SIZE) {
-      banner("error", "文件超过 64 MB 上限：" + f.name);
+      banner("error", "文件超过 2 GB 上限：" + f.name);
       log("拒绝过大文件：" + f.name, "error");
     } else {
       state.queue.push({ file: f, progress: 0, status: "queued", uploadedChunks: 0, totalChunks: 0, uploadId: null, error: "" });

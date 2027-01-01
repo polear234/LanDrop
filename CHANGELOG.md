@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+- **单文件上限提升到 2 GB**：`MAX_FILE_SIZE = 2147483648`；默认分片改为 1 MB（`MAX_CHUNK_SIZE = 1048576`），最多 32768 片；`/api/health` 新增 `max_chunks`，前端提示与 `fmtBytes` 增加 GB 显示。
+- **服务端流式 SHA-256**：Chronospp 三端新增 `crypto.sha256File(path)`，LanDrop 最终校验改为流式读取暂存文件，不再把整个 2 GB 文件读入内存；上传请求体上限在解释器/AOT/CBE server 模块中提升到 4 MB，容纳 1 MB 分片的 base64 JSON。
+- **UI 与校验**：分片大小文案、上限错误提示、帮助文案改为 2 GB / 1 MB；大小显示支持 GB。
+- **测试**：smoke 新增 2 GB 初始化与 2 GB + 1 拒绝、1 MB 分片边界与 32768 片上限、实际 1 MB + 37 字节分片上传（服务端流式哈希）、UI 2 GB 标记断言；CBE 与解释器两种模式通过；UI 体检 100/100。
+- **实测**：独立 CBE 探针实际上传 2 GB 文件（2048 × 1 MB 分片），`verified: true`，落盘文件 SHA-256 与客户端一致（本机约 197 秒）。
+- **已知边界**：下载响应仍整文件读入服务端内存；上传/下载均按单连接串行处理；2 GB 上限下的实际大文件传输需要足够磁盘空间与时间。
+- 版本号提升到 0.9.0；README、ROADMAP 与根文档同步。
+
 ## 0.8.1
 
 - **修复 Android 选择文件后没有反应 / 无法上传**：`onActivityResult` 先读取 `Intent.getClipData()` 中的 URI，再回退 `Intent.getData()` 与 `FileChooserParams.parseResult()`，兼容三星“我的文件”等把单选/多选结果放在 `clipData` 的文档选择器；此前直接使用 `parseResult` 会得到 `null`，页面收不到 `change` 事件。

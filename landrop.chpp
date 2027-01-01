@@ -23,12 +23,12 @@ import "fs"
 import "os"
 import "crypto"
 
-const APP_VERSION = "0.8.1"
+const APP_VERSION = "0.9.0"
 const DEFAULT_PORT = 8792
 const DEFAULT_UPLOAD_TTL = 3600
-const MAX_FILE_SIZE = 67108864
-const MAX_CHUNK_SIZE = 262144
-const MAX_CHUNKS = 8192
+const MAX_FILE_SIZE = 2147483648
+const MAX_CHUNK_SIZE = 1048576
+const MAX_CHUNKS = 32768
 const MAX_HISTORY = 200
 
 make STATE = {
@@ -558,7 +558,7 @@ fn finalizeUpload(id) {
         dropUpload(id)
         return "分片文件不存在"
     }
-    make actual = crypto.sha256(fs.read(part)).lower()
+    make actual = crypto.sha256File(part).lower()
     make expected = str(u["sha256"]).lower()
     if actual != expected {
         recordUploadResult(u, "failed", "SHA-256 校验失败：期望 " + expected + "，实际 " + actual)
@@ -625,7 +625,8 @@ server.getx("/api/health", fn(ctx) {
         "code_required": true,
         "history_count": len(STATE["history"]),
         "max_file_size": MAX_FILE_SIZE,
-        "max_chunk_size": MAX_CHUNK_SIZE
+        "max_chunk_size": MAX_CHUNK_SIZE,
+        "max_chunks": MAX_CHUNKS
     })
 })
 
@@ -647,7 +648,7 @@ server.postx("/api/upload/init", fn(ctx) {
         return apiErr(400, "size 必须是非负整数")
     }
     if size > MAX_FILE_SIZE {
-        return apiErr(400, "文件超过 64 MB 上限")
+        return apiErr(400, "文件超过 2 GB 上限")
     }
     make sha = textField(body, "sha256").trim().lower()
     if len(sha) != 64 {
@@ -655,7 +656,7 @@ server.postx("/api/upload/init", fn(ctx) {
     }
     make chunkSize = intField(body, "chunk_size", MAX_CHUNK_SIZE)
     if chunkSize < 1 || chunkSize > MAX_CHUNK_SIZE {
-        return apiErr(400, "chunk_size 必须在 1 到 262144 之间")
+        return apiErr(400, "chunk_size 必须在 1 到 1048576 之间")
     }
     make totalChunks = 1
     if size > 0 {
